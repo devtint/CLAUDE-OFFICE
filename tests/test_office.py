@@ -16,7 +16,6 @@ import time
 import unittest
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -422,7 +421,8 @@ class Resume(Base):
 class Server(Base):
     def setUp(self):
         super().setUp()
-        self.server = ThreadingHTTPServer(('127.0.0.1', 0), office.Handler)
+        with mock.patch('socket.getfqdn', side_effect=AssertionError('slow on a Mac')):
+            self.server = office.Server(('127.0.0.1', 0), office.Handler)
         office.Handler.tracker, office.Handler.server_ref = self.tracker, self.server
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True)
         self.thread.start()
