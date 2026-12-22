@@ -497,6 +497,72 @@ class Server(Base):
         self.assertEqual(hooks(), 'ok')
 
 
+class Odd(Base):
+    """Transcripts and notes in a shape nobody expected: the room goes on."""
+
+    def lines(self, *lines):
+        with open(self.path, 'a', encoding='utf-8') as fh:
+            fh.write(''.join(json.dumps(x) + '\n' for x in lines))
+
+    def said(self, content, **more):
+        at = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())
+        return {'type': 'assistant', 'timestamp': at, 'message': dict(more, content=content)}
+
+    def test_one_reply_is_one_turn(self):
+        end = dict(id='m1', stop_reason='end_turn')
+        self.lines(self.said([{'type': 'thinking', 'thinking': 'x'}], **end), self.said([{'type': 'text', 'text': 'Done'}], **end),
+                   self.said('Next', id='m2', stop_reason='end_turn'))
+        self.tracker.scan()
+        self.assertEqual([k for _, k in self.tracker.sessions[self.path].events], ['done', 'done'])
+
+    def test_odd_lines(self):
+        for bad in ('text', [None], 5, {'content': [None, 'x', 3, {'type': 'tool_use', 'name': [], 'input': []}]},
+                    {'content': [{'type': 'tool_result', 'tool_use_id': []}], 'usage': {'input_tokens': 'x'}, 'model': 7}):
+            for kind in ('user', 'assistant'):
+                self.lines({'type': kind, 'message': bad})
+                self.tracker.scan()
+                self.assertEqual(len(office.state(self.tracker)['claudes']), 1, bad)
+        self.lines(self.said([{'type': 'tool_use', 'id': 'a', 'name': 'Read', 'input': {'file_path': 5}}], model='claude-opus-5-6'))
+        self.tracker.scan()
+        self.assertEqual(office.state(self.tracker)['claudes'][0]['name'], 'Opus 5.6')
+
+    def test_odd_notes(self):
+        self.lines(self.said('Hi'))
+        os.makedirs(tracker.HOOKS_DIR, exist_ok=True)
+        for note in ([], {'event': 'Stop', 'time': 'x', 'jobs': 3}, {'event': 'Stop', 'time': time.time() + 9, 'jobs': [None, {}]},
+                     {'event': 'PostModelSwitch', 'time': [], 'model': {}}):
+            if isinstance(note, dict):
+                note['transcript'] = self.path
+            with open(os.path.join(tracker.HOOKS_DIR, 'odd.json'), 'w', encoding='utf-8') as fh:
+                json.dump(note, fh)
+            self.tracker.scan()
+            self.assertEqual(len(office.state(self.tracker)['claudes']), 1, note)
+
+    def test_long_transcripts_in_parts(self):
+        self.lines(*[self.said('x' * 300, id=str(i), stop_reason='end_turn') for i in range(20)])
+        for size in (7, 100, 401, 5000):
+            with mock.patch.object(tracker, 'CHUNK', size):
+                s = tracker.Session(self.path)
+                s.update()
+            self.assertEqual((len(s.events), s.offset), (20, os.path.getsize(self.path)), size)
+
+    @unittest.skipIf(os.name == 'nt', 'links need rights on Windows')
+    def test_linked_settings_stay_linked(self):
+        real = os.path.join(HOME, 'dotfiles.json')
+        os.makedirs(os.path.dirname(install.SETTINGS), exist_ok=True)
+        if os.path.exists(install.SETTINGS):
+            os.remove(install.SETTINGS)
+        with open(real, 'w', encoding='utf-8') as fh:
+            fh.write('{"model": "opus"}')
+        os.symlink(real, install.SETTINGS)
+        quietly(install.set_hooks, True)
+        self.assertTrue(os.path.islink(install.SETTINGS))
+        quietly(install.set_hooks, False)
+        os.remove(install.SETTINGS)
+        with open(real, encoding='utf-8') as fh:
+            self.assertEqual(json.load(fh), {'model': 'opus'})
+
+
 class Errors(unittest.TestCase):
     def test_a_repeating_error_is_written_once(self):
         log = os.path.join(HOME, 'error.log')
