@@ -24,30 +24,58 @@
   #card { position: fixed; display: none; max-width: 260px; z-index: 2; pointer-events: none;
     background: #1a2347; border: 1px solid #6fa8dc; padding: 7px 9px; }
   #card div { word-break: break-word; }
-  #settings { position: fixed; inset: 0; z-index: 3; display: none; align-items: center; justify-content: center;
+  .panel { position: fixed; inset: 0; z-index: 3; display: none; align-items: center; justify-content: center;
     background: rgba(11, 16, 38, 0.72); }
-  #settings.open { display: flex; }
-  #settings .box { width: min(330px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow-y: auto; box-sizing: border-box;
+  .panel.open { display: flex; }
+  .panel .box { width: min(330px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow-y: auto; box-sizing: border-box;
     background: #0b1026; border: 2px solid #6fa8dc; box-shadow: 4px 4px 0 #1a2347; padding: 10px 12px 12px; }
-  #settings .head { display: flex; justify-content: space-between; align-items: center; color: #f2a33a; letter-spacing: 1px; }
-  #settings h3 { margin: 12px 0 5px; font-size: 11px; color: #3ef07a; letter-spacing: 1px; font-weight: normal; }
-  #settings label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 5px 0; }
-  #settings label.check { justify-content: flex-start; }
-  #settings .grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
-  #settings input, #settings select, #settings button { font: inherit; color: #f1ead8; background: #1a2347;
+  .panel .head { display: flex; justify-content: space-between; align-items: center; color: #f2a33a; letter-spacing: 1px; }
+  .panel h3 { margin: 12px 0 5px; font-size: 11px; color: #3ef07a; letter-spacing: 1px; font-weight: normal; }
+  .panel label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 5px 0; }
+  .panel label.check { justify-content: flex-start; }
+  .panel .grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+  .panel input, .panel select, .panel button { font: inherit; color: #f1ead8; background: #1a2347;
     border: 1px solid #6fa8dc; border-radius: 0; padding: 3px 5px; }
-  #settings select, #settings input[type=text] { width: 160px; box-sizing: border-box; }
-  #settings input[type=checkbox] { accent-color: #f2a33a; margin: 0; }
-  #settings button { color: #f2a33a; cursor: pointer; }
-  #settings .city { display: flex; gap: 4px; width: 160px; }
-  #settings .city input { width: 0; flex: 1; }
-  #settings #sResults button { display: block; width: 100%; text-align: left; margin-top: 3px; color: #f1ead8; }
-  #settings .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
-  #settings .note { color: #6fa8dc; font-size: 11px; }
-  #settings .update { display: none; margin-top: 10px; padding: 7px 8px; border: 1px solid #f2a33a; color: #f2a33a; }
-  #settings .update.on { display: block; }
-  #settings input[type=range] { width: 160px; padding: 0; accent-color: #f2a33a; }
-  #settings .update div { color: #f1ead8; margin: 4px 0; word-break: break-word; }
+  .panel select, .panel input[type=text] { width: 160px; box-sizing: border-box; }
+  .panel input[type=checkbox] { accent-color: #f2a33a; margin: 0; }
+  .panel button { color: #f2a33a; cursor: pointer; }
+  .panel .city { display: flex; gap: 4px; width: 160px; }
+  .panel .city input { width: 0; flex: 1; }
+  .results button { display: block; width: 100%; text-align: left; margin-top: 3px; color: #f1ead8; }
+  .panel .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+  .panel .note { color: #6fa8dc; font-size: 11px; }
+  .panel .update { display: none; margin-top: 10px; padding: 7px 8px; border: 1px solid #f2a33a; color: #f2a33a; }
+  .panel .update.on { display: block; }
+  .panel input[type=range] { width: 160px; padding: 0; accent-color: #f2a33a; }
+  .panel .update div { color: #f1ead8; margin: 4px 0; word-break: break-word; }
+  .panel .tabs { display: flex; gap: 4px; margin-top: 10px; }
+  .panel .tabs button { flex: 1; color: #6fa8dc; }
+  .panel .tabs button.on { color: #0b1026; background: #f2a33a; border-color: #f2a33a; }
+  .panel .tab { display: none; }
+  .panel .tab.on { display: block; }
+  .panel button:disabled { opacity: 0.35; cursor: default; }
+  .panel :focus-visible, #card :focus-visible { outline: 1px solid #f1ead8; outline-offset: 1px; }
+  #journal .box { width: min(560px, calc(100% - 24px)); }
+  #journal .day { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+  #journal .nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+  #journal .num { background: #1a2347; padding: 6px 8px; }
+  #journal .num b { display: block; font-size: 17px; font-weight: normal; color: #f2a33a; white-space: nowrap; }
+  #journal .num span { color: #6fa8dc; font-size: 11px; }
+  #journal .hours { display: flex; align-items: flex-end; gap: 2px; height: 44px; border-bottom: 1px solid #6fa8dc; }
+  #journal .hours div { flex: 1; background: #3ef07a; }
+  #journal .ticks { display: flex; justify-content: space-between; color: #6fa8dc; font-size: 11px; }
+  #journal .weeks { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 12px); grid-auto-columns: 1fr; gap: 3px; }
+  #journal .weeks button { padding: 0; border: 0; min-width: 0; background: #1a2347; }
+  #journal .weeks button.on { outline: 2px solid #f2a33a; }
+  #journal .line { display: flex; gap: 8px; margin: 4px 0; }
+  #journal .line .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  #journal .bar { height: 4px; background: #f2a33a; margin-top: 2px; }
+  @media (max-width: 460px) { #journal .nums { grid-template-columns: 1fr 1fr; } }
+  #card.pinned { pointer-events: auto; border-color: #f2a33a; max-height: calc(100% - 24px); overflow-y: auto; }
+  #card button { font: inherit; color: #f2a33a; background: #0b1026; border: 1px solid #6fa8dc; padding: 3px 6px; margin: 6px 4px 0 0; cursor: pointer; }
+  #hello .box { width: min(400px, calc(100% - 32px)); }
+  #hello p { margin: 8px 0; }
+  #try { position: fixed; left: 8px; bottom: 8px; z-index: 2; display: none; color: #0b1026; background: #f2a33a; padding: 4px 8px; text-decoration: none; }
 </style>
 </head>
 <body>
@@ -57,56 +85,99 @@
   referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
 <div id="dim"></div>
 <div id="card"></div>
-<div id="settings">
-  <div class="box" role="dialog" aria-label="Settings">
+<a id="try" href="https://github.com/devtint/CLAUDE-OFFICE" target="_blank" rel="noopener">MADE-UP SESSIONS. GET YOUR OWN OFFICE</a>
+<div id="hello" class="panel">
+  <div class="box" role="dialog" aria-modal="true" aria-label="Welcome">
+    <div class="head"><span>WELCOME TO THE OFFICE</span></div>
+    <p>Every active Claude Code session is a little Claude in this room. Start one, and it comes in through the portal.</p>
+    <p>It only reads the transcripts on this computer, and costs no tokens.</p>
+    <h3>WHERE IS YOUR WINDOW?</h3>
+    <label>City <span class="city"><input type="text" id="hCity" maxlength="40" placeholder="Bangkok"><button id="hFind">FIND</button></span></label>
+    <div id="hResults" class="results"></div>
+    <div class="note" id="hPlace"></div>
+    <h3>AND TWO QUESTIONS</h3>
+    <label class="check"><input type="checkbox" id="hAlerts"> Chime when a Claude needs me</label>
+    <label class="check"><input type="checkbox" id="hAuto"> Start the office with Claude Code<span class="note" id="hAutoWhy"></span></label>
+    <div class="foot"><span class="note">Tap things. The cat likes it.</span><button id="hGo">OPEN THE OFFICE</button></div>
+  </div>
+</div>
+<div id="journal" class="panel">
+  <div class="box" role="dialog" aria-modal="true" aria-label="Journal">
+    <div class="head"><span>JOURNAL</span><button id="jClose" aria-label="Close">X</button></div>
+    <div id="jBody"></div>
+    <div class="foot"><span class="note" id="jNote">Kept on this computer only</span><button id="jCard">SAVE A POSTCARD</button></div>
+  </div>
+</div>
+<div id="settings" class="panel">
+  <div class="box" role="dialog" aria-modal="true" aria-label="Settings">
     <div class="head"><span>SETTINGS</span><button id="sClose" aria-label="Close">X</button></div>
     <div id="sUpdate" class="update"></div>
     <div id="sHooks" class="update"></div>
-    <h3>CLOCK</h3>
-    <label>Time zone <select id="sTz"></select></label>
-    <label>Label <input type="text" id="sLabel" maxlength="4"></label>
-    <label class="check"><input type="checkbox" id="sClock24"> 24-hour clock</label>
-    <h3>WEATHER</h3>
-    <label class="check"><input type="checkbox" id="sWeather"> Live weather in the window</label>
-    <label>City <span class="city"><input type="text" id="sCity" maxlength="40"><button id="sFind">FIND</button></span></label>
-    <div id="sResults"></div>
-    <label>Units <select id="sUnits"><option value="C">Celsius</option><option value="F">Fahrenheit</option></select></label>
-    <h3>VIEW</h3>
-    <label>Outside the window <select id="sView"><option value="city">City</option><option value="mountain">Mountain</option>
-      <option value="ice">Ice Mountain</option><option value="shore">Shores</option><option value="village">Village</option>
-      <option value="desert">Desert</option><option value="forest">Forest</option><option value="random">Random each day</option></select></label>
-    <label>Wall <select id="sWall"><option value="view">Matches the view</option><option value="city">City panels</option>
-      <option value="mountain">Mountain logs</option><option value="ice">Ice blocks</option><option value="shore">Shore planks</option>
-      <option value="village">Village plaster</option><option value="desert">Desert adobe</option><option value="forest">Forest boards</option></select></label>
-    <h3>SHOW IN THE ROOM</h3>
-    <div class="grid" id="sShow"></div>
-    <h3>OFFICE SCREEN</h3>
-    <label>YouTube link <input type="text" id="sTv" maxlength="200" spellcheck="false"></label>
-    <div class="note" id="sTvNote"></div>
-    <h3>DISPLAY</h3>
-    <label>Frame rate <select id="sFps"><option value="60">60 fps</option><option value="30">30 fps</option>
-      <option value="20">20 fps</option><option value="15">15 fps</option></select></label>
-    <label class="check"><input type="checkbox" id="sRest"> Slow to 10 fps while no Claude is working</label>
-    <label>Brightness <input type="range" id="sBright" min="30" max="100" step="10"></label>
-    <label class="check"><input type="checkbox" id="sShift"> Pixel shift (protects OLED screens)</label>
-    <label class="check"><input type="checkbox" id="sAwake"> Keep the screen awake<span class="note" id="sAwakeWhy"></span></label>
-    <label class="check"><input type="checkbox" id="sFullStart"> Desktop shortcut opens in full screen</label>
-    <label><button id="sFull">FULL SCREEN</button></label>
-    <div class="note">Keys: F full screen, S settings, M sound, T office screen, [ and ] brightness</div>
-    <h3>ALERTS</h3>
-    <label class="check"><input type="checkbox" id="sAlerts"> Chime and notify when a Claude needs you</label>
-    <h3>ROOM</h3>
-    <label>Leave after idle <select id="sIdle"><option value="5">5 min</option><option value="10">10 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
-    <label>Claudes at once <select id="sMax"><option>2</option><option>4</option><option>6</option><option>8</option></select></label>
-    <label>Cat <select id="sCat"><option value="orange">Orange tabby</option><option value="tuxedo">Tuxedo</option><option value="calico">Calico</option></select></label>
-    <label>Plant <select id="sPlant"><option value="leafy">Leafy plant</option><option value="cactus">Cactus</option><option value="aloe">Aloe</option></select></label>
-    <div class="note">Changing the plant keeps the growth it has.</div>
-    <label>Claudes <select id="sClaudes"><option value="claude">Little Claudes</option><option value="ghost">Ghosts</option></select></label>
-    <label class="check"><input type="checkbox" id="sHelpers"> Show subagents</label>
-    <label class="check"><input type="checkbox" id="sUpdates"> Check for updates once a day</label>
-    <label class="check"><input type="checkbox" id="sSound"> Ambient sound (rain, typing, purring)</label>
-    <label>Volume <input type="range" id="sVolume" min="10" max="200" step="10"></label>
-    <label class="check"><input type="checkbox" id="sCalm"> Calm mode (fewer animations)<span class="note" id="sCalmWhy"></span></label>
+    <div class="tabs" id="sTabs"></div>
+
+    <div class="tab" data-tab="ROOM">
+      <h3>WHO IS HERE</h3>
+      <label>Claudes <select id="sClaudes"><option value="claude">Little Claudes</option><option value="ghost">Ghosts</option></select></label>
+      <label>Cat <select id="sCat"><option value="orange">Orange tabby</option><option value="tuxedo">Tuxedo</option><option value="calico">Calico</option></select></label>
+      <label>Plant <select id="sPlant"><option value="leafy">Leafy plant</option><option value="cactus">Cactus</option><option value="aloe">Aloe</option></select></label>
+      <div class="note">Changing the plant keeps the growth it has.</div>
+      <label>Claudes at once <select id="sMax"><option>2</option><option>4</option><option>6</option><option>8</option></select></label>
+      <label>Leave after idle <select id="sIdle"><option value="5">5 min</option><option value="10">10 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
+      <label class="check"><input type="checkbox" id="sHelpers"> Show subagents</label>
+      <h3>SHOW IN THE ROOM</h3>
+      <div class="grid" id="sShow"></div>
+      <h3>OFFICE SCREEN</h3>
+      <label>YouTube link <input type="text" id="sTv" maxlength="200" spellcheck="false"></label>
+      <div class="note" id="sTvNote"></div>
+    </div>
+
+    <div class="tab" data-tab="WINDOW">
+      <h3>VIEW</h3>
+      <label>Outside the window <select id="sView"><option value="city">City</option><option value="mountain">Mountain</option>
+        <option value="ice">Ice Mountain</option><option value="shore">Shores</option><option value="village">Village</option>
+        <option value="desert">Desert</option><option value="forest">Forest</option><option value="random">Random each day</option></select></label>
+      <label>Wall <select id="sWall"><option value="view">Matches the view</option><option value="city">City panels</option>
+        <option value="mountain">Mountain logs</option><option value="ice">Ice blocks</option><option value="shore">Shore planks</option>
+        <option value="village">Village plaster</option><option value="desert">Desert adobe</option><option value="forest">Forest boards</option></select></label>
+      <h3>WEATHER</h3>
+      <label class="check"><input type="checkbox" id="sWeather"> Live weather in the window</label>
+      <label>City <span class="city"><input type="text" id="sCity" maxlength="40"><button id="sFind">FIND</button></span></label>
+      <div id="sResults" class="results"></div>
+      <label>Units <select id="sUnits"><option value="C">Celsius</option><option value="F">Fahrenheit</option></select></label>
+      <h3>CLOCK</h3>
+      <label>Time zone <select id="sTz"></select></label>
+      <label>Label <input type="text" id="sLabel" maxlength="4"></label>
+      <label class="check"><input type="checkbox" id="sClock24"> 24-hour clock</label>
+    </div>
+
+    <div class="tab" data-tab="SCREEN">
+      <h3>DISPLAY</h3>
+      <label>Frame rate <select id="sFps"><option value="60">60 fps</option><option value="30">30 fps</option>
+        <option value="20">20 fps</option><option value="15">15 fps</option></select></label>
+      <label class="check"><input type="checkbox" id="sRest"> Slow to 10 fps while no Claude is working</label>
+      <label class="check"><input type="checkbox" id="sCalm"> Calm mode (fewer animations)<span class="note" id="sCalmWhy"></span></label>
+      <label>Brightness <input type="range" id="sBright" min="30" max="100" step="10"></label>
+      <label class="check"><input type="checkbox" id="sShift"> Pixel shift (protects OLED screens)</label>
+      <label class="check"><input type="checkbox" id="sAwake"> Keep the screen awake<span class="note" id="sAwakeWhy"></span></label>
+      <label class="check"><input type="checkbox" id="sFullStart"> Desktop shortcut opens in full screen</label>
+      <label><button id="sFull">FULL SCREEN</button></label>
+      <h3>KEYS</h3>
+      <div class="note">F full screen, S settings, J journal, T office screen, M sound, P postcard, [ and ] brightness</div>
+    </div>
+
+    <div class="tab" data-tab="OFFICE">
+      <h3>ALERTS AND SOUND</h3>
+      <label class="check"><input type="checkbox" id="sAlerts"> Chime and notify when a Claude needs you</label>
+      <label class="check"><input type="checkbox" id="sSound"> Ambient sound (rain, typing, purring)</label>
+      <label>Volume <input type="range" id="sVolume" min="10" max="200" step="10"></label>
+      <h3>STARTING</h3>
+      <label>With Claude Code <select id="sAuto"><option value="off">Off</option><option value="server">In the background</option><option value="window">Open its window</option></select></label>
+      <div class="note" id="sAutoWhy"></div>
+      <h3>PRIVACY</h3>
+      <label class="check"><input type="checkbox" id="sPrivate"> Hide project names, files and steps</label>
+      <div class="note">For a stream or a shared screen.</div>
+      <label class="check"><input type="checkbox" id="sUpdates"> Check for updates once a day</label>
+    </div>
     <div class="foot"><span class="note" id="sNote"></span><button id="sReset">RESET</button></div>
   </div>
 </div>
@@ -140,6 +211,10 @@ const C = {
 const GRAVITY = 300; // pixels per second squared
 const STEP = 1 / 60; // fixed physics step
 const params = new URLSearchParams(location.search);
+
+// Away from the server (the page on a website, or opened as a file) there are no sessions to show
+const hosted = !['127.0.0.1', 'localhost'].includes(location.hostname);
+const demo = params.has('demo') || hosted;
 
 const canvas = document.getElementById('scene');
 // The room is drawn on the processor (willReadFrequently asks the browser for that): sending about a
@@ -489,7 +564,7 @@ const cable = makeRope(298, 58, 311, 85, 12, 40);
 
 // Settings, the same as DEFAULTS in tracker.py; loaded from /settings (see the Settings panel below)
 const DEFAULTS = { tz: 'Asia/Bangkok', label: 'BKK', city: 'Bangkok', lat: 13.75, lon: 100.5, weather: true, units: 'C',
-  clock24: true, alerts: false, idle: 10, max: 8, helpers: true, calm: false, view: 'city', wall: 'view', cat: 'orange', plant: 'leafy', claudes: 'claude', sound: false, volume: 100, updates: true,
+  clock24: true, alerts: false, idle: 10, max: 8, helpers: true, calm: false, view: 'city', wall: 'view', cat: 'orange', plant: 'leafy', claudes: 'claude', sound: false, volume: 100, autostart: 'off', private: false, updates: true,
   fps: 30, rest: true, brightness: 100, shift: true, awake: false, full: false,
   show_plant: true, show_cup: true, show_tank: true, show_cat: true, show_clock: true, show_calendar: true, show_today: true, show_mailbox: true, show_rug: true, show_touches: true, show_moth: true, show_tv: true, tv: 'tRsQsTMvPNg', show_season: true };
 const cfg = Object.assign({}, DEFAULTS);
@@ -1361,6 +1436,13 @@ function chime() {
 }
 
 
+function setAlerts(on) {
+  cfg.alerts = on;
+  if (!on) return;
+  chime();
+  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+}
+
 function announce(a) {
   if (!cfg.alerts) return;
   chime();
@@ -1373,7 +1455,15 @@ function announce(a) {
 
 // ---------- Live sessions from /state (or made-up ones with ?demo) ----------
 
+// For a stream or a shared screen: what the sessions do still shows, but not on what
+function hideNames(c) {
+  return Object.assign({}, c, { project: '', desc: '', step: '', task: '', recent: [], resume: '', edit: c.edit && { ...c.edit, file: '' } });
+}
+
 function sync(list) {
+  if (cfg.private) list = list.map(hideNames);
+  const calls = list.filter(c => c.state === 'waiting').length;
+  document.title = (calls ? `(${calls}) ` : '') + 'Claude Office'; // seen on the tab while another one is open
   world.sessions = list.length;
   // busy sessions first, so idle ones are the ones left out when the room is full
   const order = { working: 0, error: 0, waiting: 1, thinking: 2, background: 3, done: 4 };
@@ -1405,16 +1495,40 @@ function demoState() {
     const now = Date.now() / 1000;
     return Object.assign({ parent: '', state, tool, word: DEMO_WORDS[state], step: tool ? tool + ': src/app.js' : state === 'background' ? 'Waiting for: npm run build' : '',
       turn: state === 'working' ? '1m 20s' : '', context: i === 1 ? '176k tokens' : '68k tokens', steps: 40 + i * 7, rate: 5 + i,
-      tasks: i === 0 ? [k % 5, 5] : [0, 0], edit: { file: 'app.js', added: 12 + (k % 7), removed: k % 4 },
+      tasks: i === 0 ? [k % 5, 5] : [0, 0], task: i === 0 ? 'Add a journal to the office' : '',
+      recent: ['14:04 Edited app.js', '14:03 Ran a command: Run the tests', '14:02 Read app.js'],
+      resume: s.parent ? '' : `cd '/code/${s.project.toLowerCase().replace(' ', '-')}'; claude --resume 00000000-demo`, edit: { file: 'app.js', added: 12 + (k % 7), removed: k % 4 },
       test: i === 0 ? (k % 2 ? 'pass' : 'fail') : '', test_age: now % 10,
-      pushes: i === 0 ? Math.floor(now / 30) : 0, background: state === 'background' ? 2 : i === 2 ? 1 : 0, streak: state === 'error' ? 3 : 0 }, s);
+      pushes: i === 0 ? Math.floor(now / 30) % 1000 : 0, background: state === 'background' ? 2 : i === 2 ? 1 : 0, streak: state === 'error' ? 3 : 0 }, s);
   });
+}
+
+// The made-up day behind the demo's journal
+function demoJournal(day) {
+  const today = new Date(), iso = d => new Date(d - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
+  const days = Array.from({ length: 84 }, (_, i) => {
+    const d = new Date(today); d.setDate(d.getDate() - 83 + i);
+    const free = (d.getDay() % 6 === 0 && hash(i) < 0.7 || hash(i + 9) < 0.12) && i < 78;
+    return { date: iso(d), minutes: free ? 0 : 60 + Math.round(hash(i * 3) * 70) * 5 };
+  });
+  const shownDay = days.find(d => d.date === day) || days[83], k = days.indexOf(shownDay), some = shownDay.minutes > 0;
+  const shape = [0, 0, 0, 0, 0, 0, 0, 0, 20, 55, 60, 45, 5, 40, 60, 60, 30, 10, 0, 0, 25, 35, 0, 0];
+  const commits = [['16:42', 'Website', 'Make the menu work with a keyboard'], ['15:20', 'Agent Room', 'Add a journal to the office'],
+    ['14:05', 'Agent Room', 'Fix the cat walking through the desk'], ['11:12', 'Website', 'Load pictures only when they are seen'],
+    ['09:48', 'Scripts', 'Name the backups after their date']];
+  return { date: shownDay.date, today: days[83].date, ready: true, minutes: shownDay.minutes, streak: 6, days,
+    hours: shape.map((m, i) => some ? Math.min(60, Math.round(m * (0.6 + hash(k * 24 + i) * 0.8) / 5) * 5) : 0),
+    done: some ? 12 : 0, commit: some ? 5 : 0, push: some ? 2 : 0, pass: some ? 9 : 0, fail: some ? 1 : 0, added: some ? 842 : 0, removed: some ? 317 : 0,
+    projects: some ? [['Agent Room', 0.6, 7, 2], ['Website', 0.45, 4, 2], ['Scripts', 0.15, 1, 1]].map(([name, part, done, commit]) =>
+      ({ name, minutes: Math.round(shownDay.minutes * part / 5) * 5, done, commit, added: Math.round(842 * part / 1.2), removed: Math.round(317 * part / 1.2) })) : [],
+    commit_list: some ? commits.map(([time, project, text]) => ({ time, project, text })) : [],
+    models: some ? DEMO.slice(0, 3).map((m, i) => ({ name: m.name, colour: m.colour, minutes: Math.round(shownDay.minutes / (i + 1.4) / 5) * 5 })) : [] };
 }
 
 const demoToday = () => ({ done: 12, commit: 5, push: 2, pass: 9, fail: 1, top: '#D97757' });
 
 async function poll() {
-  if (params.has('demo')) { world.today = demoToday(); world.plant = { total: 420, today: 46, idle: 0 }; sync(demoState()); setTimeout(poll, 1500); return; }
+  if (demo) { world.today = demoToday(); world.plant = { total: 420, today: 46, idle: 0 }; sync(demoState()); setTimeout(poll, 1500); return; }
   try {
     const d = await (await fetch('/state', { cache: 'no-store' })).json();
     world.ready = d.ready !== false;
@@ -1440,7 +1554,9 @@ const STORE = 'office-settings';
 
 async function loadSettings() {
   let d = null;
-  try { d = await (await fetch('/settings', { cache: 'no-store' })).json(); } catch (e) { /* no server */ }
+  if (!hosted) try { d = await (await fetch('/settings', { cache: 'no-store' })).json(); } catch (e) { /* no server */ }
+  if (d && d.new && !demo) openHello();
+  if (d) delete d.new;
   if (!d) try { d = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { /* storage blocked */ }
   Object.assign(cfg, d || {});
   fetchWeather();
@@ -1452,6 +1568,7 @@ function saveSettings() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     try {
+      if (hosted) throw new Error('no server');
       const r = await fetch('/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
       if (!r.ok) throw new Error(r.status);
       Object.assign(cfg, await r.json());
@@ -1498,6 +1615,11 @@ function fillPanel() {
   $('sTv').value = 'https://youtu.be/' + cfg.tv;
   $('sTvNote').textContent = 'Tap the screen above the shelf to play or stop.';
   $('sUpdates').checked = cfg.updates;
+  $('sPrivate').checked = cfg.private;
+  $('sAuto').value = cfg.autostart;
+  const hooked = world.plugin || world.hooks !== 'off';
+  $('sAuto').disabled = !hooked;
+  $('sAutoWhy').textContent = hooked ? 'When a session starts and the office is not running.' : 'Needs the hooks: run install.py --hooks (see the README).';
   $('sFps').value = String(cfg.fps);
   $('sRest').checked = cfg.rest;
   $('sBright').value = String(cfg.brightness);
@@ -1515,10 +1637,24 @@ function fillPanel() {
   $('sNote').textContent = params.has('noweather') ? '?noweather is on' : '';
 }
 
+const TABS = ['ROOM', 'WINDOW', 'SCREEN', 'OFFICE'];
+function showTab(name) {
+  for (const b of $('sTabs').children) { b.classList.toggle('on', b.textContent === name); b.setAttribute('aria-pressed', b.textContent === name); }
+  for (const d of panel.querySelectorAll('.tab')) d.classList.toggle('on', d.dataset.tab === name);
+}
+
 function openSettings() {
+  closePanels();
   fillPanel();
   panel.classList.add('open');
-  card.style.display = 'none';
+}
+
+const panelOpen = () => !!document.querySelector('.panel.open');
+function closePanels() {
+  if ($('hello').classList.contains('open')) saveSettings(); // seen once is enough
+  for (const p of document.querySelectorAll('.panel.open')) p.classList.remove('open');
+  if (document.activeElement && document.activeElement.closest('.panel')) document.activeElement.blur(); // so the keys work again
+  hideCard();
 }
 
 // A newer version is on GitHub: say so at the top of the settings, with the prompt to paste
@@ -1567,15 +1703,9 @@ function showUpdate() {
     el('div', '', u.latest ? 'Latest: ' + u.latest : ''), copy);
 }
 
-function closeSettings() {
-  panel.classList.remove('open');
-  if (panel.contains(document.activeElement)) document.activeElement.blur(); // so the keys work again
-}
-
 // Look a city up with Open-Meteo's free geocoding; only runs when FIND is pressed
-async function findCity() {
-  const name = $('sCity').value.trim();
-  const out = $('sResults');
+async function findCity(name, out, then) {
+  name = name.trim();
   if (name.length < 2) return;
   out.replaceChildren(el('div', 'note', 'Looking...'));
   try {
@@ -1588,7 +1718,7 @@ async function findCity() {
         Object.assign(cfg, { city: c.name, lat: +c.latitude.toFixed(4), lon: +c.longitude.toFixed(4) });
         if (c.timezone) cfg.tz = c.timezone;
         cfg.label = c.name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || cfg.label;
-        fillPanel();
+        then();
         fetchWeather();
         saveSettings();
       };
@@ -1604,13 +1734,9 @@ function bindSettings() {
   on('sClock24', 'change', e => { cfg.clock24 = e.checked; });
   on('sWeather', 'change', e => { cfg.weather = e.checked; fetchWeather(); });
   on('sUnits', 'change', e => { cfg.units = e.value; });
-  on('sAlerts', 'change', e => {
-    cfg.alerts = e.checked;
-    if (cfg.alerts) {
-      chime();
-      if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
-    }
-  });
+  on('sAlerts', 'change', e => setAlerts(e.checked));
+  on('sAuto', 'change', e => { cfg.autostart = e.value; });
+  on('sPrivate', 'change', e => { cfg.private = e.checked; hideCard(); });
   on('sIdle', 'change', e => { cfg.idle = +e.value; });
   on('sMax', 'change', e => { cfg.max = +e.value; });
   on('sHelpers', 'change', e => { cfg.helpers = e.checked; });
@@ -1643,12 +1769,22 @@ function bindSettings() {
     $('sShow').append(label);
     on(box.id, 'change', e => { cfg['show_' + k] = e.checked; syncTv(); });
   }
-  $('sFind').addEventListener('click', findCity);
-  $('sCity').addEventListener('keydown', e => { if (e.key === 'Enter') findCity(); });
+  for (const [p, then] of [['s', fillPanel], ['h', () => { $('hResults').replaceChildren(); $('hCity').value = cfg.city; helloPlace(); }]]) {
+    const find = () => findCity($(p + 'City').value, $(p + 'Results'), then);
+    $(p + 'Find').addEventListener('click', find);
+    $(p + 'City').addEventListener('keydown', e => { if (e.key === 'Enter') find(); });
+  }
+  for (const name of TABS) { const b = el('button', '', name); b.onclick = () => showTab(name); $('sTabs').append(b); }
+  showTab(TABS[0]);
   $('sReset').addEventListener('click', () => { Object.assign(cfg, DEFAULTS); fillPanel(); fetchWeather(); applyScreen(); syncTv(); saveSettings(); });
-  $('sClose').addEventListener('click', closeSettings);
-  panel.addEventListener('pointerdown', e => { if (e.target === panel) closeSettings(); });
-  addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
+  $('sClose').addEventListener('click', closePanels);
+  $('jClose').addEventListener('click', closePanels);
+  $('hGo').addEventListener('click', closePanels);
+  $('jCard').addEventListener('click', postcard);
+  on('hAlerts', 'change', e => setAlerts(e.checked));
+  on('hAuto', 'change', e => { cfg.autostart = e.checked ? 'server' : 'off'; });
+  for (const p of document.querySelectorAll('.panel')) p.addEventListener('pointerdown', e => { if (e.target === p) closePanels(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') closePanels(); });
 }
 
 // ---------- Screen: brightness, pixel shift, full screen, keeping awake, keys ----------
@@ -1766,7 +1902,9 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest('input, select, textarea')) return;
   const k = e.key.toLowerCase();
   if (k === 'f') toggleFull();
-  else if (k === 's') panel.classList.contains('open') ? closeSettings() : openSettings();
+  else if (k === 's') panel.classList.contains('open') ? closePanels() : openSettings();
+  else if (k === 'j') $('journal').classList.contains('open') ? closePanels() : openJournal();
+  else if (k === 'p') postcard();
   else if (k === 'm') { cfg.sound = !cfg.sound; $('sSound').checked = cfg.sound; soundOn(); saveSettings(); }
   else if (k === 't') { if (shown('tv')) toggleTv(); }
   else if (k === '[' || k === ']') {
@@ -1778,6 +1916,168 @@ addEventListener('keydown', e => {
   else return;
   e.preventDefault();
 });
+
+// ---------- The first visit: what this is, and where the window is ----------
+
+function helloPlace() { $('hPlace').textContent = `The window shows ${cfg.city}. Everything can be changed later: tap the Raspberry Pi on the shelf.`; }
+
+function openHello() {
+  const hooked = world.plugin || world.hooks !== 'off';
+  $('hAlerts').checked = cfg.alerts;
+  $('hAuto').checked = cfg.autostart !== 'off';
+  $('hAuto').disabled = !hooked;
+  $('hAutoWhy').textContent = hooked ? '' : ' (needs the hooks, see the README)';
+  helloPlace();
+  $('hello').classList.add('open');
+}
+
+// ---------- The journal: tap the Today board, or press J (see journal.py) ----------
+
+const spell = m => m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`;
+const dayName = (iso, how) => new Date(iso + 'T12:00').toLocaleDateString('en-GB', how);
+const many = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : word.endsWith('sh') ? 'es' : 's'}`;
+let journalDay = 0; // counts the requests, so a slow answer never replaces a newer one
+
+async function getJournal(day = '') {
+  if (demo) return demoJournal(day);
+  const r = await fetch('/journal' + (day ? '?day=' + day : ''), { cache: 'no-store' });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+async function openJournal(day = '') {
+  if (!$('journal').classList.contains('open')) { closePanels(); $('jBody').replaceChildren(el('div', 'note', 'Reading...')); $('journal').classList.add('open'); }
+  const mine = ++journalDay;
+  let d = null;
+  try { d = await getJournal(day); } catch (e) { /* the office was stopped */ }
+  if (mine !== journalDay) return;
+  $('jNote').textContent = 'Kept on this computer only';
+  if (d) fillJournal(d); else $('jBody').replaceChildren(el('div', 'note', 'The office is not answering. Start it again to see the journal.'));
+}
+
+function fillJournal(d) {
+  const at = d.days.findIndex(x => x.date === d.date), out = [];
+  const step = (label, name, to) => {
+    const b = el('button', '', label);
+    b.setAttribute('aria-label', name);
+    b.disabled = !to;
+    b.onclick = () => openJournal(to.date);
+    return b;
+  };
+  const day = el('div', 'day');
+  day.append(step('<', 'The day before', d.days[at - 1]), el('span', 'name', (d.date === d.today ? 'Today, ' : '')
+    + dayName(d.date, { weekday: 'long', day: 'numeric', month: 'long' })), step('>', 'The day after', d.days[at + 1]));
+  out.push(day);
+  if (!d.ready) out.push(el('div', 'note', 'Still reading the transcripts of the last 30 days, so some numbers can be too low.'));
+
+  const nums = el('div', 'nums');
+  for (const [n, word] of [[spell(d.minutes), 'with Claude'], [d.done, d.done === 1 ? 'turn finished' : 'turns finished'],
+    [`${d.commit} / ${d.push}`, 'commits / pushes'], [`${d.pass} / ${d.fail}`, 'tests passed / failed']]) {
+    const box = el('div', 'num');
+    box.append(el('b', '', String(n)), el('span', '', word));
+    nums.append(box);
+  }
+  out.push(nums);
+
+  if (d.minutes) {
+    const hours = el('div', 'hours'), ticks = el('div', 'ticks');
+    d.hours.forEach((m, h) => { const b = el('div'); b.style.height = m / 60 * 100 + '%'; b.title = `${h}:00, ${m} minutes`; hours.append(b); });
+    for (const h of [0, 6, 12, 18, 24]) ticks.append(el('span', '', String(h).padStart(2, '0')));
+    out.push(el('h3', '', 'THROUGH THE DAY'), hours, ticks);
+
+    out.push(el('h3', '', 'PROJECTS'));
+    d.projects.forEach((p, i) => {
+      const row = el('div'), line = el('div', 'line'), bar = el('div', 'bar');
+      const facts = [p.done && many(p.done, 'turn'), p.commit && many(p.commit, 'commit'), (p.added || p.removed) && `+${p.added} -${p.removed}`].filter(Boolean);
+      line.append(el('span', 'grow', cfg.private ? 'Project ' + (i + 1) : p.name), el('span', 'state', facts.join(', ')), el('span', 'name', spell(p.minutes)));
+      bar.style.width = p.minutes / d.minutes * 100 + '%';
+      row.append(line, bar);
+      out.push(row);
+    });
+    if (d.projects.length > 1) out.push(el('div', 'note', 'Projects can overlap: two sessions side by side count for both.'));
+
+    const models = el('div', 'line');
+    for (const m of d.models) {
+      const one = el('span'), box = el('span', '', '\u25a0 ');
+      box.style.color = m.colour;
+      one.append(box, document.createTextNode(`${m.name} ${spell(m.minutes)}`));
+      models.append(one);
+    }
+    models.style.flexWrap = 'wrap';
+    if (d.models.length) out.push(el('h3', '', 'MODELS'), models);
+
+    if (d.commit_list.length && !cfg.private) {
+      out.push(el('h3', '', 'COMMITS'));
+      for (const c of d.commit_list) {
+        const line = el('div', 'line'), what = el('span', 'grow', c.text || 'A commit');
+        what.append(el('span', 'state', '  ' + c.project));
+        line.append(el('span', 'note', c.time), what);
+        out.push(line);
+      }
+    }
+  } else out.push(el('div', 'empty', d.date === d.today ? 'Nothing yet today. The cat is waiting.' : 'A day off.'));
+
+  // twelve weeks, a column each from Monday to Sunday; brighter is longer
+  const weeks = el('div', 'weeks'), first = (new Date(d.days[0].date + 'T12:00').getDay() + 6) % 7;
+  for (let i = 0; i < first; i++) weeks.append(el('i'));
+  for (const x of d.days) {
+    const b = el('button', x.date === d.date ? 'on' : '');
+    b.title = `${dayName(x.date, { weekday: 'short', day: 'numeric', month: 'short' })}: ${x.minutes ? spell(x.minutes) : 'nothing'}`;
+    b.setAttribute('aria-label', b.title);
+    if (x.minutes) b.style.background = `rgba(62, 240, 122, ${0.3 + 0.7 * Math.min(1, x.minutes / 360)})`;
+    b.onclick = () => openJournal(x.date);
+    weeks.append(b);
+  }
+  out.push(el('h3', '', `TWELVE WEEKS${d.streak > 1 ? `, ${d.streak} DAYS IN A ROW` : ''}`), weeks);
+  $('jBody').replaceChildren(...out);
+}
+
+// ---------- The postcard: the room and today's numbers as a picture to share (P). Never any names. ----------
+
+async function postcard() {
+  let d = null;
+  try { d = await getJournal(); } catch (e) { /* no numbers, still a nice picture */ }
+  const strip = 22, out = document.createElement('canvas'), main = ctx, infos = agents.map(a => a.info);
+  const words = pops.splice(0); // a Claude that just came in says its project's name
+  const paper = document.createElement('canvas');
+  paper.width = W * R; paper.height = (H + strip) * R;
+  try {
+    for (const a of agents) a.info = hideNames(Object.assign({}, a.info, { name: '' }));
+    ctx = paper.getContext('2d', { alpha: false }); inkColor = null;
+    draw(now);
+    rect(C.navy, 0, H, W, strip);
+    rect(C.blue, 0, H, W, 1);
+    let x = 8;
+    const end = W - 8 - 13 * 4;
+    const put = (color, str) => { // what does not fit is left out
+      if (x + str.length * 4 + 6 > end) return;
+      text(color, str, x, H + 9); x += str.length * 4 + 6;
+    };
+    if (d) {
+      put(C.amber, spell(d.minutes).toUpperCase() + ' WITH CLAUDE');
+      if (d.streak > 1) put(C.green, `${d.streak} DAYS IN A ROW`);
+      for (const [n, word] of [[d.done, 'turn'], [d.commit, 'commit'], [d.pass, 'test']]) if (n) put(C.white, many(n, word).toUpperCase().replace(',', ''));
+    }
+    text(C.blue, 'CLAUDE OFFICE', end + 1, H + 9);
+  } finally {
+    agents.forEach((a, i) => { a.info = infos[i]; });
+    ctx = main; inkColor = null;
+    pops.push(...words);
+  }
+  out.width = paper.width * 3; out.height = paper.height * 3; // sharp pixels wherever it is posted
+  const big = out.getContext('2d');
+  big.imageSmoothingEnabled = false;
+  big.drawImage(paper, 0, 0, out.width, out.height);
+  out.toBlob(blob => {
+    const a = el('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `claude-office-${d ? d.date : 'postcard'}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10e3);
+    $('jNote').textContent = 'Saved with your downloads, without names';
+    pop('SAVED', SCENE_W / 2 - 10, 142, C.green);
+  }, 'image/png');
+}
 
 // ---------- Session list (shown under the room in tall panels) ----------
 
@@ -1797,7 +2097,7 @@ function renderList(list) {
   listShown = shownNow;
   listEl.replaceChildren();
   if (!list.length) {
-    listEl.append(el('div', 'empty', world.ready ? 'No active Claude Code sessions right now.' : 'Reading sessions...'));
+    listEl.append(el('div', 'empty', world.ready ? 'No active Claude Code sessions right now. Start one and it comes in through the portal.' : 'Reading sessions...'));
     return;
   }
   for (const c of list) {
@@ -1807,6 +2107,7 @@ function renderList(list) {
       document.createTextNode(' '), el('span', 'state', c.word || c.state || ''));
     if (c.step || c.desc) body.append(el('div', 'step', c.step || c.desc));
     row.append(dot, body);
+    row.onclick = e => { const a = agents.find(a => a.id === c.id); if (a) pinCard(a, e); };
     listEl.append(row);
   }
 }
@@ -2693,7 +2994,7 @@ function showPlant(e) {
   card.style.display = 'block';
   card.style.left = Math.min(e.clientX + 12, innerWidth - 270) + 'px';
   card.style.top = Math.min(e.clientY + 14, innerHeight - 90) + 'px';
-  setTimeout(() => { card.style.display = 'none'; }, 4000);
+  setTimeout(() => { if (!pinned) card.style.display = 'none'; }, 4000);
 }
 
 // ---------- Ambient sound (opt-in in the settings): rain, typing, purring, made on the fly ----------
@@ -3564,7 +3865,7 @@ let last = 0, acc = 0, now = 0, drawn = 0, busyAt = 0, touchedAt = -1e9;
 const BUSY = ['working', 'thinking', 'waiting', 'error'];
 function restful(t) {
   const busy = agents.some(a => BUSY.includes(a.info.state) || a.moving || a.action === 'leave')
-    || world.portal.open > 0 || panel.classList.contains('open') || t - touchedAt < 10; // the cat's wandering does not count
+    || world.portal.open > 0 || panelOpen() || t - touchedAt < 10; // the cat's wandering does not count
   if (busy) busyAt = t;
   return cfg.rest && t - busyAt > 20;
 }
@@ -3604,7 +3905,17 @@ function agentAt(x, y) {
   return agents.find(a => a.scale > 0.05 && Math.abs(x - a.x) < 10 && y > bottomOf(a) - 18 && y < bottomOf(a) + 6);
 }
 
-function showCard(a, e) {
+// Hovering shows a card; tapping a Claude pins it, with more in it, until something else is tapped
+let pinned = '';
+function hideCard() { pinned = ''; card.classList.remove('pinned'); card.style.display = 'none'; }
+
+function placeCard(e) {
+  card.style.display = 'block';
+  card.style.left = Math.max(8, Math.min(e.clientX + 12, innerWidth - card.offsetWidth - 8)) + 'px';
+  card.style.top = Math.max(8, Math.min(e.clientY + 14, innerHeight - card.offsetHeight - 8)) + 'px';
+}
+
+function fillCard(a, more) {
   const c = a.info;
   card.replaceChildren(
     el('div', 'name', (c.name || 'Claude') + (c.project ? ' . ' + c.project : '')),
@@ -3612,28 +3923,45 @@ function showCard(a, e) {
   if (c.step || c.desc) card.append(el('div', 'step', c.step || c.desc));
   const facts = [c.turn && 'Turn ' + c.turn, c.steps && c.steps + ' steps', c.context && 'Context ' + c.context,
     c.tasks && c.tasks[1] && 'Tasks ' + c.tasks.join('/'), c.test && 'Tests ' + (c.test === 'pass' ? 'passing' : 'failing'),
-    c.commits && c.commits + ' commits', c.pushes && c.pushes + ' pushed'].filter(Boolean);
+    c.commits && many(c.commits, 'commit'), c.pushes && c.pushes + ' pushed'].filter(Boolean);
   if (facts.length) card.append(el('div', 'step', facts.join('  |  ')));
-  card.style.display = 'block';
-  card.style.left = Math.min(e.clientX + 12, innerWidth - 270) + 'px';
-  card.style.top = Math.min(e.clientY + 14, innerHeight - 90) + 'px';
+  if (!more) return;
+  if (c.task) card.append(el('div', 'state', 'Now: ' + c.task));
+  for (const r of c.recent || []) card.append(el('div', 'step', r));
+  if (c.resume) {
+    const b = el('button', '', 'COPY THE COMMAND TO RESUME IT');
+    b.onclick = async () => {
+      try { await navigator.clipboard.writeText(c.resume); b.textContent = 'COPIED, PASTE IT IN A TERMINAL'; }
+      catch (e) { b.textContent = 'COULD NOT COPY'; }
+    };
+    card.append(b);
+  }
+}
+
+function pinCard(a, e) {
+  hideCard();
+  fillCard(a, true);
+  pinned = a.id;
+  card.classList.add('pinned');
+  placeCard(e);
 }
 
 canvas.addEventListener('pointermove', e => {
+  if (pinned) return;
   const a = agentAt(...scenePoint(e));
-  if (a) showCard(a, e); else card.style.display = 'none';
+  if (a) { fillCard(a); placeCard(e); } else card.style.display = 'none';
 });
-canvas.addEventListener('pointerleave', () => { card.style.display = 'none'; });
+canvas.addEventListener('pointerleave', () => { if (!pinned) card.style.display = 'none'; });
 
 canvas.addEventListener('pointerdown', e => {
   const [x, y] = scenePoint(e);
   const hit = (x0, y0, x1, y1) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
   world.tapped = true;
   soundOn();
+  hideCard();
   const a = agentAt(x, y);
   if (a) {
-    showCard(a, e);
-    setTimeout(() => { card.style.display = 'none'; }, 3000);
+    pinCard(a, e);
     pop('&', a.x - 1, bottomOf(a) - 18, C.amber);
     a.happy = 1.5;
     a.spin = 2 * Math.PI;
@@ -3641,7 +3969,7 @@ canvas.addEventListener('pointerdown', e => {
   }
   else if (hit(COMM.x, 136, COMM.x + 26, 168)) { // shows who is asking
     const caller = callQueue()[0];
-    if (caller) showCard(caller, e);
+    if (caller) pinCard(caller, e);
   }
   else if (shown('cat') && Math.abs(x - cat.x) < 9 && y > cat.base - 16 && y < cat.base + 3) { if (cat.action === 'sleep') pop('!', cat.x - 1, cat.base - 22, C.amber); petCat(); }
   else if (shown('tank') && hit(TANK.x - 1, TANK.y, TANK.x + TANK.w, TANK.y + TANK.h)) { feedFish(); tapTank(x); }
@@ -3650,6 +3978,7 @@ canvas.addEventListener('pointerdown', e => {
     if (world.portal.open > 0) world.portalFlare = 1; else world.portal.peek = 9; // asks the cat to open it
   }
   else if (shown('tv') && hit(TV.x - 2, 0, TV.x + TV.w + 2, TV.y + TV.h + 4)) toggleTv();
+  else if (shown('today') && hit(138, 59, 188, 81)) openJournal();
   else if (shown('clock') && hit(138, 26, 188, 56)) { cfg.clock24 = !cfg.clock24; saveSettings(); }
   else if (shown('cup') && hit(CUP_X - 2, 110, CUP_X + 13, 128)) puffSteam(25, 12);
   else if (hit(278, 52, 300, 62)) { world.piParty = 0.6; openSettings(); } // the Pi runs the room: its settings
@@ -3680,9 +4009,9 @@ canvas.addEventListener('dblclick', toggleFull);
 setInterval(pixelShift, 10e3);
 resize();
 bindSettings();
-loadSettings();
+if (hosted) $('try').style.display = 'block';
 setInterval(fetchWeather, 10 * 60e3);
-poll();
+poll().then(loadSettings); // the first answer says whether the hooks are there, which the welcome asks about
 requestAnimationFrame(frame);
 </script>
 </body>

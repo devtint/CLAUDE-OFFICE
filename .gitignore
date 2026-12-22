@@ -3,3 +3,5 @@ office-error.log
 __pycache__/
 *.pyc
 .DS_Store
+
+node_modules/
