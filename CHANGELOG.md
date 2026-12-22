@@ -7,6 +7,7 @@ Newest first. To update, see "Update from an older version" in the [README](READ
 - **Removed the journal** and its weekly summary. It rewrote its whole file while you worked, up to every 20
   seconds, and that is not something a small window should do to your disk. The next start also deletes the file
   it left, `~/.claude/office-journal.json`.
+- An error that keeps coming back is written to `office-error.log` once, not every second.
 - **Tap a Claude** to pin its card, with its last steps and the command that resumes the session.
 - **Start with Claude Code:** a setting that starts the office, or opens its window, when a session starts.
 - **Postcards:** `P` saves a picture of the room with the day's numbers, without any names.

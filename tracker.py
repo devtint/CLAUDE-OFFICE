@@ -23,16 +23,6 @@ WAIT_SECS = 45          # one step running this long: Claude may be waiting for 
 MAX_PETS = 8          # the room has space for eight Claudes (settings: max)
 MAX_HELPERS = 6
 
-BG = '#1f1e1d'
-PANEL = '#282624'
-TEXT = '#f0eee6'
-MUTED = '#a39e93'
-FAINT = '#6f6a62'
-LINE = '#3d3a36'
-DARK = '#2b1d16'
-CARD = '#33302d'
-AMBER = '#e0a43a'
-RED = '#e5484d'
 MODEL_COLOURS = {
     'opus': '#D97757', 'sonnet': '#6A9BCC', 'haiku': '#7FA36B', 'fable': '#B08AD9',
     'mythos': '#4FA3A5',
@@ -906,10 +896,19 @@ class Tracker(threading.Thread):
                 s.label = s.label or 'Helper'
 
 
+_logged = ''
+
+
 def log_error():
-    """Keeps the last error in office-error.log, so a problem can be found without stopping the office."""
+    """Keeps the last error in office-error.log, so a problem can be found without stopping the office.
+    The same error can come back every second, so it is only written when it is a different one."""
+    global _logged
+    text = traceback.format_exc()
+    if text == _logged:
+        return
+    _logged = text
     try:
         with open(ERROR_LOG, 'w', encoding='utf-8') as fh:
-            fh.write(datetime.now().isoformat() + '\n' + traceback.format_exc())
+            fh.write(datetime.now().isoformat() + '\n' + text)
     except OSError:
         pass

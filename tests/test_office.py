@@ -497,6 +497,24 @@ class Server(Base):
         self.assertEqual(hooks(), 'ok')
 
 
+class Errors(unittest.TestCase):
+    def test_a_repeating_error_is_written_once(self):
+        log = os.path.join(HOME, 'error.log')
+
+        def fail(what):
+            try:
+                raise ValueError(what)
+            except ValueError:
+                tracker.log_error()
+        with mock.patch.object(tracker, 'ERROR_LOG', log), mock.patch.object(tracker, '_logged', ''):
+            fail('one')
+            os.remove(log)
+            fail('one')
+            self.assertFalse(os.path.exists(log))
+            fail('two')
+            self.assertTrue(os.path.exists(log))
+
+
 class Page(unittest.TestCase):
     def test_defaults_match(self):
         """The page and tracker.py each keep a list of the default settings; they must agree."""
