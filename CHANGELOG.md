@@ -4,6 +4,8 @@ Newest first. To update, see "Update from an older version" in the [README](READ
 
 ## December 2026
 
+- The office can be installed as a Claude Code plugin, with its hooks included. A git clone in the skills
+  folder keeps working as before.
 - A Claude whose turn is over but who still has background work stands under the Raspberry Pi with an
   hourglass, and its card says what it is waiting for. The Pi's lights count the work that really runs.
   Needs the hooks; if you have them already, there is nothing to install again.

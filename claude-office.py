@@ -79,7 +79,7 @@ def state(tracker):
             })
         today = day_numbers(tracker.sessions.values())
     return {'claudes': out, 'ready': tracker.ready, 'today': today, 'plant': plant(today),
-            'update': update_badge(), 'hooks': hooks_state()}
+            'update': update_badge(), 'hooks': hooks_state(), 'plugin': install.is_plugin()}
 
 
 _hooks = {'mtime': None, 'state': 'off'}
@@ -153,7 +153,11 @@ UPDATE_FILE = os.path.join(pet.HOME, '.claude', 'office-update.json')
 
 
 def local_commit():
-    """The commit this copy is on, read straight from .git (no git needed); '' if it is not a clone."""
+    """The commit this copy is on, read straight from .git (no git needed), or for a plugin from the name
+    of its folder, which Claude Code gives the commit's first letters; '' if there is neither."""
+    if install.is_plugin():
+        name = os.path.basename(HERE)
+        return name if re.fullmatch(r'[0-9a-f]{7,40}', name) else ''
     git = os.path.join(HERE, '.git')
     try:
         with open(os.path.join(git, 'HEAD'), encoding='utf-8') as fh:

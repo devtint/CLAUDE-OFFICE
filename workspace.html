@@ -1422,6 +1422,7 @@ async function poll() {
     world.plant = d.plant || null;
     world.update = d.update || null;
     world.hooks = d.hooks || 'off';
+    world.plugin = !!d.plugin;
     sync(d.claudes || []);
   } catch (e) {
     // server stopped: the desktop app window (opened with ?app) closes itself; elsewhere keep the last picture
@@ -1524,9 +1525,18 @@ function openSettings() {
 const UPDATE_PROMPT = 'Please update my Claude Office skill to the newest version from https://github.com/devtint/CLAUDE-OFFICE '
   + '(follow the "Update from an older version" steps in its README).';
 
+// The same for an office that was installed as a plugin
+const PLUGIN_PROMPT = 'Please update my Claude Office plugin: run "claude plugin marketplace update devtint" and then '
+  + '"claude plugin update pixel-office@devtint", stop the running office, and tell me to start a new Claude Code session '
+  + 'and say "start the office".';
+
 // The office hooks in Claude Code's settings are from an older version (or their folder has moved)
 const HOOKS_PROMPT = 'Please update my Claude Office hooks: in my Claude Office folder (usually ~/.claude/skills/claude-office) '
   + 'run "install.py --hooks" with Python, then tell me to start a new Claude Code session.';
+
+const PLUGIN_HOOKS_PROMPT = 'My Claude Office is a plugin now, but the hooks of my earlier install are still in my settings: '
+  + 'please run "install.py --uninstall-hooks" with Python in the folder of my pixel-office plugin, then tell me to start a new '
+  + 'Claude Code session.';
 
 function copyButton(label, prompt) {
   const copy = el('button', '', label);
@@ -1540,7 +1550,10 @@ function copyButton(label, prompt) {
 function showHooks() {
   const box = $('sHooks'), old = world.hooks === 'old';
   box.classList.toggle('on', old);
-  if (old) box.replaceChildren(document.createTextNode('THE OFFICE HOOKS ARE OUT OF DATE'),
+  if (old && world.plugin) box.replaceChildren(document.createTextNode('OLD OFFICE HOOKS ARE STILL INSTALLED'),
+    el('div', '', 'The plugin brings its own, so every hook runs twice.'),
+    copyButton('COPY THE HOOKS PROMPT', PLUGIN_HOOKS_PROMPT));
+  else if (old) box.replaceChildren(document.createTextNode('THE OFFICE HOOKS ARE OUT OF DATE'),
     el('div', '', 'Install them again so the office sees everything Claude Code reports.'),
     copyButton('COPY THE HOOKS PROMPT', HOOKS_PROMPT));
 }
@@ -1549,7 +1562,7 @@ function showUpdate() {
   const u = world.update, box = $('sUpdate');
   box.classList.toggle('on', !!u);
   if (!u) return;
-  const copy = copyButton('COPY THE UPDATE PROMPT', UPDATE_PROMPT);
+  const copy = copyButton('COPY THE UPDATE PROMPT', world.plugin ? PLUGIN_PROMPT : UPDATE_PROMPT);
   box.replaceChildren(document.createTextNode(`NEW VERSION: ${u.behind} change${u.behind > 1 ? 's' : ''}`),
     el('div', '', u.latest ? 'Latest: ' + u.latest : ''), copy);
 }

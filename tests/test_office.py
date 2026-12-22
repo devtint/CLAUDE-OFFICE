@@ -298,6 +298,66 @@ class Install(Base):
         self.assertTrue(install.hook_entry('Stop')['async'])
 
 
+class Plugin(Base):
+    def load(self, *path):
+        with open(os.path.join(ROOT, *path), encoding='utf-8') as fh:
+            return json.load(fh)
+
+    def test_hooks_match_the_installer(self):
+        hooks = self.load('hooks', 'hooks.json')['hooks']
+        self.assertEqual(set(hooks), set(install.HOOK_EVENTS))
+        for event, entries in hooks.items():
+            self.assertEqual(entries[0]['hooks'][0].get('async'), install.hook_entry(event).get('async'), event)
+
+    def test_no_manifest(self):
+        """A plugin.json would turn the hooks on for everyone with a clone in ~/.claude/skills: Claude Code
+        loads such a folder as a plugin by itself. The marketplace entry is the manifest instead."""
+        self.assertFalse(os.path.exists(os.path.join(ROOT, '.claude-plugin', 'plugin.json')))
+        self.assertEqual(self.load('.claude-plugin', 'marketplace.json')['plugins'][0]['source'], './')
+
+    @unittest.skipIf(os.name == 'nt', 'runs the command in sh')
+    def test_command(self):
+        """The command works with either Python, both or none, and never prints to stdout or fails."""
+        command = self.load('hooks', 'hooks.json')['hooks']['Stop'][0]['hooks'][0]['command']
+        command = command.replace('${CLAUDE_PLUGIN_ROOT}', ROOT)
+        note = os.path.join(tracker.HOOKS_DIR, 's1.json')
+        for names in (['python3'], ['python'], ['python3', 'python'], []):
+            bin = tempfile.mkdtemp(dir=HOME)
+            for name in names:
+                with open(os.path.join(bin, name), 'w', encoding='utf-8') as fh:
+                    fh.write(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+                os.chmod(os.path.join(bin, name), 0o755)
+            if os.path.exists(note):
+                os.remove(note)
+            r = subprocess.run(['/bin/sh', '-c', command], env=dict(os.environ, PATH=bin), capture_output=True, text=True,
+                               input=json.dumps({'session_id': 's1', 'hook_event_name': 'Stop'}))
+            self.assertEqual((r.returncode, r.stdout, os.path.exists(note)), (0, '', bool(names)), names)
+
+    def test_plugin_copy(self):
+        self.assertFalse(install.is_plugin())
+        here = '/home/me/.claude/plugins/cache/devtint/pixel-office/0123456789ab'
+        with mock.patch.object(install, 'HERE', here), mock.patch.object(office, 'HERE', here):
+            self.assertEqual(office.local_commit(), '0123456789ab')
+            quietly(install.set_hooks, True)
+        self.assertFalse(os.path.exists(install.SETTINGS))
+        quietly(install.set_hooks, True)  # an earlier install in the skills folder
+        self.assertEqual(install.hooks_state(), 'ok')
+        with mock.patch.object(install, 'HERE', here):
+            self.assertEqual(install.hooks_state(), 'old')  # left over: they would run twice
+            quietly(install.set_hooks, True)
+        self.assertEqual(install.hooks_state(), 'off')
+        with mock.patch.object(install, 'HERE', here.replace('/', '\\')):
+            self.assertTrue(install.is_plugin())
+
+    def test_long_step_is_not_waiting(self):
+        self.tool('Bash', {'command': 'make'}, age=tracker.WAIT_SECS + 60)
+        self.assertEqual(self.state(), 'waiting')  # no hooks: a guess
+        self.hook('SessionStart', source='startup')  # the plugin's hooks are at work, so it would have said
+        self.age_note(tracker.WAIT_SECS + 90)
+        self.session.woke = 0
+        self.assertEqual(self.state(), 'working')
+
+
 class Server(Base):
     def setUp(self):
         super().setUp()

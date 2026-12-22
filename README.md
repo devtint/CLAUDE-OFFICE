@@ -77,6 +77,36 @@ Works on **Windows, macOS and Linux**. It needs only Python 3.8+, with no packag
 
 <img src="docs/office.png" width="300" alt="The room in a narrow side panel, with the session list">
 
+## Install as a plugin
+
+The shortest way, and the one that brings the hooks with it. In Claude Code:
+
+```text
+/plugin marketplace add devtint/CLAUDE-OFFICE
+/plugin install pixel-office@devtint
+```
+
+Start a new session (or run `/reload-plugins`) and say *"start the office"*. Python 3.8 or newer has to be
+installed.
+
+The plugin is called `pixel-office` because Claude Code keeps names that start with `claude-` for Anthropic.
+
+- **Update:** the Raspberry Pi blinks NEW and copies the prompt, or run `claude plugin marketplace update
+  devtint` and `claude plugin update pixel-office@devtint`, then stop and start the office.
+  Updates can also be automatic: `/plugin`, **Marketplaces**, devtint.
+- **Remove:** say *"stop the office"*, then `/plugin uninstall pixel-office@devtint`.
+- **Coming from the skills folder?** Run `install.py --uninstall-hooks` and `install.py --uninstall` in the
+  old folder before you delete it. Your settings and your plant stay: they are kept in `~/.claude`. If old
+  hooks are left behind, every hook runs twice: the Raspberry Pi then blinks FIX.
+- **Desktop shortcuts** are optional here too: ask Claude to *"make the office shortcuts"*. An update moves
+  the plugin to a new folder, so make them again after one. If you live by the shortcuts, the git install
+  below suits you better.
+- **On Windows** the plugin's hooks need [Git for Windows](https://git-scm.com/downloads/win) or a PowerShell
+  that hands them their input. If permission prompts do not show at once, use the git install below: its
+  hooks start without a shell.
+
+The rest of this page also works for a git clone in your skills folder, which is what the next section sets up.
+
 ## Let Claude set it up
 
 Paste this into Claude Code (the terminal, the desktop app or an IDE) and it does the install for you:

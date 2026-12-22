@@ -152,7 +152,8 @@ def is_ours(entry):
 
 def hooks_state():
     """'off' without the office hooks, 'ok', or 'old': some are missing, they are written the old way,
-    or they point at an office folder that is gone. Running --hooks again fixes 'old'."""
+    or they point at an office folder that is gone. Running --hooks again fixes 'old'. A plugin brings its
+    own hooks, so any in the settings are left over from an earlier install, and 'old' too."""
     try:
         with open(SETTINGS, encoding='utf-8') as fh:
             hooks = json.load(fh).get('hooks') or {}
@@ -161,6 +162,8 @@ def hooks_state():
         return 'off'
     if not any(ours.values()):
         return 'off'
+    if is_plugin():
+        return 'old'
     for event in HOOK_EVENTS:
         want = hook_entry(event)
         for h in ours.get(event) or [{}]:
@@ -173,8 +176,18 @@ def hooks_state():
     return 'ok'
 
 
+def is_plugin():
+    """This copy was installed by Claude Code as a plugin: it lives in Claude Code's plugin folder."""
+    return '/plugins/cache/' in HERE.replace('\\', '/')
+
+
 def set_hooks(add):
     """Adds or removes the office hooks in ~/.claude/settings.json, keeping everything else as it is."""
+    if add and is_plugin():
+        print('the plugin already brings the hooks, so only the ones from an earlier install are taken out')
+        if hooks_state() == 'off':
+            return
+        add = False
     settings = {}
     if os.path.exists(SETTINGS):
         try:
@@ -226,6 +239,8 @@ def main():
         linux(folder, remove)
     if remove:  # the small browser profile the full screen shortcut uses, if it was ever made
         shutil.rmtree(os.path.join(os.path.expanduser('~'), '.claude', 'office-browser'), ignore_errors=True)
+    if is_plugin() and not remove:
+        print('note: a plugin update moves the office to a new folder, so make the shortcuts again after one')
     print('removed the shortcuts' if remove else 'done: double-click "Claude Office" on the desktop')
 
 
