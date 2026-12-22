@@ -2,8 +2,8 @@
 
 A pixel room where every active [Claude Code](https://claude.com/claude-code) session is a little
 3D Claude agent. Agents come in through a portal when a session starts and leave through it when the
-session ends. The portal only appears when someone is coming or going, and the office cat opens it. They take one of the two computers to write code or run commands, read at the
-bookshelf, browse on the laptop, wait with "!" when they need you, and spend their free time with
+session ends. The portal only appears when someone is coming or going, and the office cat opens it. They take one of the two computers to write code or run commands, read a
+page under the shelf, browse on the laptop, wait with "!" when they need you, and spend their free time with
 the office cat, the fish tank, a cup of tea and the view.
 
 It only reads the transcripts Claude Code already saves in `~/.claude/projects`. It never calls
@@ -11,7 +11,7 @@ Claude, so **it costs no tokens and does not touch your usage limits.**
 
 Works on **Windows, macOS and Linux**. It needs only Python 3.8+, with no packages to install.
 
-![The room with three sessions](docs/office-wide.png)
+![The room with five sessions](docs/office-wide.png)
 
 ## Features
 
@@ -29,8 +29,16 @@ Works on **Windows, macOS and Linux**. It needs only Python 3.8+, with no packag
   asking. A soft chime and a desktop notification can be turned on in the settings. Questions (`AskUserQuestion`) and plans to approve (`ExitPlanMode`)
   count straight away. With the hooks installed (below), permission prompts count the moment they
   appear; without them, a step that has waited 45 seconds counts.
-- **The rest of the room:** reading files sends an agent to the bookshelf, web tools to the
+- **The rest of the room:** an agent reading files stands under the shelf with a page, web tools to the
   laptop and thinking shows `...`. Idle sessions sleep on the edge of the desk.
+- **Background work:** when a turn is over but a background command, helper or wake-up will go on with it,
+  its Claude stands under the Raspberry Pi with an hourglass instead of looking done, and the card says
+  what it is waiting for. This needs the hooks.
+- **The office screen** above the shelf plays [Claude FM](https://www.youtube.com/live/tRsQsTMvPNg),
+  the music stream of the Claude channel, or any YouTube link you put in the settings. Tap it (or press
+  `T`) to play, and tap its lower edge (or press `T`) to stop. In a wide window the video plays on the wall; in
+  a small one the player sits under the room and the wall screen shows an equaliser. Claudes with
+  free time dance more while it plays.
 - **The laptop** counts the open tabs (sessions), with a dot for what each one is doing.
 - **The portal** is closed until it is needed. When a Claude is about to arrive, leave or send a
   pushed commit, the cat runs over, jumps on the desk and paws the portal open, waits beside it
@@ -55,7 +63,7 @@ Works on **Windows, macOS and Linux**. It needs only Python 3.8+, with no packag
 - **Little signs:** a Claude naps for a moment after the conversation is compacted, and stomps on a
   bug after three errors in a row. Background commands light up the Raspberry Pi. Mail tools send a Claude to the mailbox, calendar tools to
   the calendar, and teammates on the same project chat in their free time.
-- **Free time** after a task: feed or tap the fish tank, pet the cat, sip tea, read a book,
+- **Free time** after a task: feed or tap the fish tank, pet the cat, sip tea,
   watch the sky (more often when it rains), stretch, dance or high-five another free agent.
 - **A live window:** the clock, sun, moon (in its real phase), stars and city lights follow the
   room's time zone (Bangkok unless you change it), and the sky follows the live weather of the
@@ -109,7 +117,7 @@ https://github.com/devtint/CLAUDE-OFFICE
 2. In that folder run "git status". If there are local changes, show them to me and ask before
    doing anything that would discard them. Otherwise run "git pull".
    If the folder is not a git clone, tell me and offer to replace it with a fresh clone.
-3. Tell me in a few lines what changed, from "git log --oneline -5" and README.md.
+3. Tell me in a few lines what changed, from "git log --oneline -5" and CHANGELOG.md.
 4. Read install.py and office-hook.py, then ask me whether to add the optional office hooks.
    They make the office show permission prompts and finished turns immediately, run only on
    those events and cost no tokens. If I say yes, run install.py with --hooks using Python
@@ -126,45 +134,7 @@ https://github.com/devtint/CLAUDE-OFFICE
    what to show in the room, sound, alerts and more).
 ```
 
-What changed since the open-plan office:
-
-- It is now one room. The old `/rooms` and `/simple` pages are gone.
-- The clock, sky and weather follow Bangkok by default; tap the Raspberry Pi on the shelf to pick
-  another time zone and city. The page asks Open-Meteo for that city's weather every 10 minutes and
-  sends nothing about you or your sessions; it can be turned off in the settings or with `?noweather`.
-- Alert sounds moved from the intercom to the settings.
-- The portal now opens only when needed, and the cat opens it. The whiteboard is gone.
-- A plant by the window grows with your work, the cat plays with the Claudes, and there is optional
-  ambient sound in the settings.
-- New in the settings: the cat's coat (orange tabby, tuxedo or calico), seven views out of the
-  window (city, mountain, ice mountain, shores, village, desert, forest, or a random one each day),
-  each with its own wall and matching touches in the room, and a switch for each optional thing in
-  the room (plant, tea cup, fish tank, cat, clock, calendar, Today board, mailbox, rug, decorations,
-  moth).
-- The Raspberry Pi blinks NEW when a newer version is on GitHub; tap it to copy the update prompt.
-- Calm mode turns on by itself when your computer is set to reduce motion.
-- A SCREEN section in the settings: brightness, pixel shift against OLED burn-in, keep the screen
-  awake, and full screen (also on `F`, a double-click, and optionally the desktop shortcut). Keys
-  `S`, `M`, `[` and `]` open the settings, switch the sound and change the brightness.
-- The room draws about three times faster in every view, pixel for pixel the same: still things (the
-  wall, the scenery out of the window, the rug and the touches in the room) are drawn once and reused.
-  The server checks old transcripts every 10 seconds instead of every second. The server also forgets sessions older than a day and a half, so it stays small.
-- Fixes from testing on Windows: saving only some settings keeps the rest, Claudes come out of the
-  portal one at a time so their names do not pile up, the calendar follows `?date=`, the tab icon
-  loads, and rain and lines take a third of the fills they did.
-- The room is drawn on the processor instead of the graphics card, which measured lower in total on
-  Windows (about 37% of one core instead of 43% with five busy Claudes, half the graphics load).
-  `?canvas=gpu` draws the old way.
-- At 10, 15 and 20 fps the page sleeps between frames instead of waking on every screen refresh
-  (resting: 20 wake-ups a second instead of 60). `install.py --uninstall` also removes the full
-  screen window's browser profile.
-- Seasons and holidays: Halloween, Christmas, New Year and Valentine's Day decorations, and petals
-  or leaves outside the window in spring and autumn.
-- The wall can be picked separately from the view, and the ambient sound has a volume.
-- The room rests at 10 fps while no Claude is working, and is back at full speed the moment one is.
-- A frame rate setting, 30 fps by default, so the room uses less CPU, also on high refresh monitors.
-- Cards show the context tokens used, without a percentage, since transcripts do not record the window size.
-- After adding the hooks, restart Claude Code (or start a new session) so it picks them up.
+What changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Install
 
@@ -193,7 +163,11 @@ working it out from the transcripts:
 
 - a session **starts or ends**: its Claude comes in or leaves through the portal straight away,
   without waiting for the first message or for the idle timer, and a resumed session comes back in;
-- a session shows a **permission prompt** or **finishes a turn**;
+- a session shows a **permission prompt** or a form from an MCP server, **finishes a turn** (with the background work
+  that is still running), or is
+  **interrupted** with Esc;
+- the conversation is being **compacted**: its Claude naps until that is done;
+- the **model is switched**: its Claude changes colour straight away;
 - a turn **stops on an API error** (rate limit, overloaded, out of credit, signed out): the Claude
   goes to `FIX` and the card says what happened, instead of looking busy;
 - a **helper starts or finishes**: it gets its exact type and heads back to the portal the moment
@@ -202,8 +176,12 @@ working it out from the transcripts:
 They are a few small entries in `~/.claude/settings.json` (a backup is kept as
 `settings.json.office-backup`) that run `office-hook.py` only on those events; it writes one small
 file per session (and per helper) and costs no tokens. If you added the hooks before, run
-`install.py --hooks` again to pick up the new events. `install.py --uninstall-hooks` removes them and leaves your other
+`install.py --hooks` again to pick up the new events (the Raspberry Pi blinks FIX when that is needed). `install.py --uninstall-hooks` removes them and leaves your other
 settings as they were.
+
+The hooks run in the background where Claude Code allows it, and never on every tool call. Nothing tells
+the office when you allow a prompt, so a prompt that is not confirmed by a second notice within 15 seconds
+is taken as answered. On Windows the hooks need Claude Code 2.1.139 or newer.
 
 | Shortcut | What it does |
 |---|---|
@@ -245,6 +223,7 @@ Keys, for a spare monitor or a small panel:
 | `F` or double-click the room | Full screen on or off (Esc also leaves). Full screen shows only the room, without the session list. The Claude app's side panel may not allow full screen |
 | `S` | Opens or closes the settings |
 | `M` | Ambient sound on or off |
+| `T` | Office screen on or off (click the room first if you just used the player) |
 | `[` and `]` | Brightness down or up |
 
 ## Settings
@@ -261,7 +240,8 @@ Tap the **Raspberry Pi** on the shelf, the little box with a gear on it. Changes
 | Units | Celsius or Fahrenheit |
 | View | What the window looks out on: City, Mountain, Ice Mountain, Shores, Village, Desert or Forest, or Random each day. Each one also changes a few things in the room (see below) |
 | Wall | Matches the view by default, or pick any view's wall: city panels, mountain logs, ice blocks, shore planks, village plaster, desert adobe or forest boards. The glow on the wall follows the wall you pick |
-| Show in the room | A switch for each of: plant, tea cup, fish tank, cat, wall clock, calendar, Today board, mailbox, rug, view decorations, moth, and seasons and holidays. Claudes skip what is hidden (no tea without the cup, no petting without the cat), and without the cat the portal opens by itself |
+| Show in the room | A switch for each of: plant, tea cup, fish tank, cat, wall clock, calendar, Today board, mailbox, rug, view decorations, moth, office screen, and seasons and holidays. Claudes skip what is hidden (no tea without the cup, no petting without the cat), and without the cat the portal opens by itself |
+| YouTube link | What the office screen plays: any YouTube video or live link. Empty goes back to Claude FM. If a live stream ends and starts again under a new link, paste the new one here |
 | Frame rate | 30 fps by default, or 60, 20 or 15. Lower uses less CPU (about a third less at 30 than 60, and half at 15 than 30), and it stays the same on 120 or 144 Hz monitors. Pixel art looks almost the same at 30 |
 | Slow to 10 fps while no Claude is working | On by default. After 20 quiet seconds (no Claude working, thinking or asking for you, nobody walking, the portal shut, no taps or keys) the room draws at 10 fps, using less than half the CPU. Anything happening brings your frame rate back at once. The room stays fully visible |
 | Brightness | 30% to 100%. Darkens only the office page (a page cannot change the screen's own brightness); on an OLED darker pixels also wear less |
@@ -331,13 +311,24 @@ geocoding and runs only when you press FIND.
   behaviour runs in the page.
 - `open-office.pyw` is the launcher, and `install.py` makes the shortcuts.
 
-The one request the page makes outside your computer is the weather for the room's city (Bangkok
+The one request the page makes by itself outside your computer is the weather for the room's city (Bangkok
 by default) from [Open-Meteo](https://open-meteo.com) (no key, no account, nothing about you or
 your sessions is sent), every 10 minutes, plus a city search when you press FIND in the settings.
 Turn the weather off in the settings, or add `?noweather` to the address.
+The office screen loads a player from YouTube (`youtube-nocookie.com`), only while it is on. Hide the
+screen under Show in the room if you never want it.
 The server also asks GitHub once a day whether a newer version exists, sending only the commit id
 this copy is on, and keeps the answer in `~/.claude/office-update.json`. Turn that off with "Check
 for updates" in the settings.
+
+It only answers requests for `127.0.0.1` or `localhost`, and stopping it takes a header that a website
+cannot send.
+
+The tests need nothing but Python and never touch your own `~/.claude`:
+
+```bash
+python3 -m unittest discover tests
+```
 
 If something goes wrong, the last error is kept in `office-error.log` next to the scripts.
 

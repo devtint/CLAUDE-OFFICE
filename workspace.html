@@ -20,6 +20,7 @@
   .step { color: #f1ead8; opacity: 0.75; word-break: break-word; }
   .empty { color: #6fa8dc; padding: 10px 0; }
   #dim { position: fixed; inset: 0; z-index: 1; background: #000; opacity: 0; pointer-events: none; }
+  #tv { position: fixed; z-index: 0; display: none; border: 0; background: #0b1026; }
   #card { position: fixed; display: none; max-width: 260px; z-index: 2; pointer-events: none;
     background: #1a2347; border: 1px solid #6fa8dc; padding: 7px 9px; }
   #card div { word-break: break-word; }
@@ -52,12 +53,15 @@
 <body>
 <canvas id="scene"></canvas>
 <div id="list"></div>
+<iframe id="tv" title="The office screen (YouTube)" allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+  referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
 <div id="dim"></div>
 <div id="card"></div>
 <div id="settings">
   <div class="box" role="dialog" aria-label="Settings">
     <div class="head"><span>SETTINGS</span><button id="sClose" aria-label="Close">X</button></div>
     <div id="sUpdate" class="update"></div>
+    <div id="sHooks" class="update"></div>
     <h3>CLOCK</h3>
     <label>Time zone <select id="sTz"></select></label>
     <label>Label <input type="text" id="sLabel" maxlength="4"></label>
@@ -76,7 +80,10 @@
       <option value="village">Village plaster</option><option value="desert">Desert adobe</option><option value="forest">Forest boards</option></select></label>
     <h3>SHOW IN THE ROOM</h3>
     <div class="grid" id="sShow"></div>
-    <h3>SCREEN</h3>
+    <h3>OFFICE SCREEN</h3>
+    <label>YouTube link <input type="text" id="sTv" maxlength="200" spellcheck="false"></label>
+    <div class="note" id="sTvNote"></div>
+    <h3>DISPLAY</h3>
     <label>Frame rate <select id="sFps"><option value="60">60 fps</option><option value="30">30 fps</option>
       <option value="20">20 fps</option><option value="15">15 fps</option></select></label>
     <label class="check"><input type="checkbox" id="sRest"> Slow to 10 fps while no Claude is working</label>
@@ -85,7 +92,7 @@
     <label class="check"><input type="checkbox" id="sAwake"> Keep the screen awake<span class="note" id="sAwakeWhy"></span></label>
     <label class="check"><input type="checkbox" id="sFullStart"> Desktop shortcut opens in full screen</label>
     <label><button id="sFull">FULL SCREEN</button></label>
-    <div class="note">Keys: F full screen, S settings, M sound, [ and ] brightness</div>
+    <div class="note">Keys: F full screen, S settings, M sound, T office screen, [ and ] brightness</div>
     <h3>ALERTS</h3>
     <label class="check"><input type="checkbox" id="sAlerts"> Chime and notify when a Claude needs you</label>
     <h3>ROOM</h3>
@@ -106,13 +113,12 @@
 <script>
 // Claude Office: one pixel room shared by every active Claude Code session.
 // Each session is a Claude agent. It comes in through the portal, takes one of the two computers to
-// write code (CODE), run commands (RUN) or fix errors (FIX), reads at the bookshelf, browses on the
+// write code (CODE), run commands (RUN) or fix errors (FIX), reads a page under the shelf, browses on the
 // laptop, waits with "!" when it needs you, and spends free time with the cat, the fish tank, the tea
 // and the window. When the session ends it leaves through the portal.
 // The page polls /state (see claude-office.py). Everything else runs here, so it costs no tokens.
 // URL options: ?demo (made-up sessions), ?hour=21 and ?weather=rain (preview the sky), ?noweather, ?view=shore,
-// ?wall=forest, ?date=10-31 (the decorations of another day), ?canvas=gpu (draw with the graphics card),
-// ?everyframe (wake on every screen refresh).
+// ?wall=forest, ?date=10-31 (the decorations of another day).
 // Settings (time zone, weather city, units, view, alerts, room): tap the Raspberry Pi on the shelf.
 
 // Internal resolution: the room is laid out on 320x180 and widens to match wide screens.
@@ -138,8 +144,8 @@ const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('scene');
 // The room is drawn on the processor (willReadFrequently asks the browser for that): sending about a
 // thousand tiny fills a frame to the graphics card cost more. Measured in Brave on Windows, 37% of a
-// core instead of 43%, with half the load on the graphics process. ?canvas=gpu draws the old way.
-const CANVAS_OPTS = params.get('canvas') === 'gpu' ? {} : { willReadFrequently: true };
+// core instead of 43%, with half the load on the graphics process.
+const CANVAS_OPTS = { willReadFrequently: true };
 let ctx = canvas.getContext('2d', { alpha: false, ...CANVAS_OPTS }); // the room covers the whole canvas; stamp() swaps it
 const listEl = document.getElementById('list');
 const card = document.getElementById('card');
@@ -454,7 +460,7 @@ const DESK_X = [64, 304], FLOOR_X = [10, 310];
 const PORTAL = { x: 287, y: 110, rx: 11, ry: 16 };
 const TANK = { x: 62, y: 104, w: 32, h: 24 };
 const CUP_X = 104;
-const SHELF_SPOT = 226, LAPTOP_SPOT = 270; // stand beside the laptop so TABS stays visible
+const SHELF_SPOT = 226, LAPTOP_SPOT = 270, PI_SPOT = 288; // stand beside the laptop so TABS stays visible
 const MAX_AGENTS = 8;
 const COMM = { x: 254, spot: 244 }; // intercom table on the floor by the drawers, and where the caller sits
 const MAILBOX_X = 300, MAIL_SPOT = 292, CALENDAR_SPOT = 205;
@@ -472,7 +478,7 @@ const clouds = [
 ];
 const runLines = makeLines(42, 64, 40, 0.15);
 
-const world = { update: null, plant: null, portal: { open: 0, go: false, wait: 0, idle: 0, peek: 0 }, piParty: 0, tapped: false, portalFlare: 0, sessions: 0, ready: true, today: null, mailFlag: 0 };
+const world = { update: null, hooks: 'off', plant: null, portal: { open: 0, go: false, wait: 0, idle: 0, peek: 0 }, piParty: 0, tapped: false, portalFlare: 0, sessions: 0, ready: true, today: null, mailFlag: 0 };
 const steam = [];
 const pops = [];
 const drops = [];
@@ -485,11 +491,11 @@ const cable = makeRope(298, 58, 311, 85, 12, 40);
 const DEFAULTS = { tz: 'Asia/Bangkok', label: 'BKK', city: 'Bangkok', lat: 13.75, lon: 100.5, weather: true, units: 'C',
   clock24: true, alerts: false, idle: 10, max: 8, helpers: true, calm: false, view: 'city', wall: 'view', cat: 'orange', plant: 'leafy', claudes: 'claude', sound: false, volume: 100, updates: true,
   fps: 30, rest: true, brightness: 100, shift: true, awake: false, full: false,
-  show_plant: true, show_cup: true, show_tank: true, show_cat: true, show_clock: true, show_calendar: true, show_today: true, show_mailbox: true, show_rug: true, show_touches: true, show_moth: true, show_season: true };
+  show_plant: true, show_cup: true, show_tank: true, show_cat: true, show_clock: true, show_calendar: true, show_today: true, show_mailbox: true, show_rug: true, show_touches: true, show_moth: true, show_tv: true, tv: 'tRsQsTMvPNg', show_season: true };
 const cfg = Object.assign({}, DEFAULTS);
 // Things in the room that can be hidden in the settings, each with its own switch (show_plant and so on)
 const SHOW = [['plant', 'Plant'], ['cup', 'Tea cup'], ['tank', 'Fish tank'], ['cat', 'Cat'], ['clock', 'Wall clock'],
-  ['calendar', 'Calendar'], ['today', 'Today board'], ['mailbox', 'Mailbox'], ['rug', 'Rug'], ['touches', 'View decorations'], ['moth', 'Moth'], ['season', 'Seasons and holidays']];
+  ['calendar', 'Calendar'], ['today', 'Today board'], ['mailbox', 'Mailbox'], ['rug', 'Rug'], ['touches', 'View decorations'], ['moth', 'Moth'], ['tv', 'Office screen'], ['season', 'Seasons and holidays']];
 const shown = k => cfg['show_' + k] !== false;
 // Calm mode, also on by itself when the computer asks for less motion
 const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -979,8 +985,8 @@ function release(a) {
 const KIND = tool =>
   /^(Edit|Write|NotebookEdit|MultiEdit)$/.test(tool) ? 'code'
   : /^(Bash|PowerShell)$/.test(tool) ? 'run'
-  : /^(Read|Grep|Glob|Skill)$/.test(tool) ? 'read'
-  : /^(Agent|Task)$/.test(tool) ? 'summon'
+  : /^(Read|Grep|Glob|LSP|Skill)$/.test(tool) ? 'read'
+  : /^(Agent|Task|Workflow)$/.test(tool) ? 'summon'
   : /mail|outlook/i.test(tool) ? 'mail'
   : /calendar/i.test(tool) ? 'calendar'
   : /Web|Browser|chrome/.test(tool) ? 'web'
@@ -993,18 +999,19 @@ function activityOf(c) {
     case 'thinking': return 'think';
     case 'waiting':  return 'wait';
     case 'done':     return 'done';
+    case 'background': return 'watch';
     default:         return 'off';
   }
 }
 
 const AT_COMPUTER = ['code', 'run', 'fix'];
-const FREE_ACTIONS = ['sit', 'walk', 'hop', 'dance', 'look', 'gaze', 'fish', 'cat', 'water', 'tea', 'stretch', 'book', 'highfive', 'chat', 'sleep', 'think'];
-const DESK_ONLY = ['sit', 'sleep', 'gaze', 'fish', 'tea', 'book', 'work', 'busy', 'read', 'browse', 'summon', 'calendar', 'ship', 'leave', 'highfive'];
+const FREE_ACTIONS = ['sit', 'walk', 'hop', 'dance', 'look', 'gaze', 'fish', 'cat', 'water', 'tea', 'stretch', 'highfive', 'chat', 'sleep', 'think'];
+const DESK_ONLY = ['sit', 'sleep', 'gaze', 'fish', 'tea', 'work', 'busy', 'read', 'watch', 'browse', 'summon', 'calendar', 'ship', 'leave', 'highfive'];
 
 function applyState(a, c) {
   if (c.colour !== a.info.colour) a.mat = modelMat(c.colour); // the model can change mid-session
   a.info = c;
-  a.napping = c.compacted != null && c.compacted < 12;       // just compacted: a quick nap
+  a.napping = c.compacting || c.compacted != null && c.compacted < 12; // compacting, or just done: a nap
   // a new test result: cheer when it passes, wince when it fails
   if (c.test && c.test_age != null) {
     const stamp = Date.now() / 1000 - c.test_age;
@@ -1037,6 +1044,7 @@ function plan(a) {
     case 'code': case 'run': case 'fix': return startAction(a, assignWork(a) ? 'work' : 'busy');
     case 'done':  return startAction(a, a.monitor ? 'work' : freeMood(a));
     case 'read':  return startAction(a, 'read');
+    case 'watch': return startAction(a, 'watch');
     case 'web':   return startAction(a, 'browse');
     case 'summon': return startAction(a, 'summon');
     case 'mail':  return startAction(a, shown('mailbox') ? 'mail' : 'think');
@@ -1049,11 +1057,12 @@ function plan(a) {
 
 function freeMood(a) {
   const busyWith = act => agents.some(o => o !== a && o.action === act);
-  const moods = ['sit', 'walk', 'hop', 'dance', 'look', 'gaze', 'stretch', 'book'];
+  const moods = ['sit', 'walk', 'hop', 'dance', 'look', 'gaze', 'stretch'];
   if (shown('tank')) moods.push('fish', 'fish');
   if (shown('cup')) moods.push('tea');
   if (shown('cat') && !busyWith('cat')) moods.push('cat', 'cat');
   if (shown('plant') && !busyWith('water')) moods.push('water', ...(plantLook().droop ? ['water', 'water'] : []));
+  if (tv.on) moods.push('dance', 'dance'); // music in the office
   if (wet()) moods.push('gaze', 'gaze'); // rain is worth watching
   if (findBuddy(a)) moods.push('highfive');
   if (agents.some(o => o !== a && o.level === a.level && o.info.project === a.info.project && FREE_ACTIONS.includes(o.action)))
@@ -1098,7 +1107,6 @@ function startAction(a, name) {
     case 'gaze':    a.target = rand(66, 108); a.timer = rand(7, 10); break;
     case 'fish':    a.target = TANK.x + TANK.w / 2 + rand(-5, 5); a.timer = rand(8, 11); break;
     case 'tea':     a.target = CUP_X - 6; a.timer = rand(5, 7); break;
-    case 'book':    a.target = SHELF_SPOT + rand(-3, 3); a.timer = rand(6, 9); break;
     case 'cat':     setLevel(a, 'floor'); a.timer = 14; break;
     case 'water':   setLevel(a, 'floor'); a.target = PLANT.x + 11; a.timer = 8; break; // waters the plant
     case 'highfive': {
@@ -1114,6 +1122,7 @@ function startAction(a, name) {
     case 'work':    a.timer = Infinity; break;
     case 'busy':    a.target = freeSpot(a, rand(66, 112)); a.timer = Infinity; break; // waits by the tank for a free computer
     case 'read':    a.target = freeSpot(a, SHELF_SPOT + rand(-3, 3)); a.timer = Infinity; break;
+    case 'watch':   a.target = freeSpot(a, PI_SPOT); a.timer = Infinity; break; // background work: keeps an eye on the Pi's lights
     case 'browse':  a.target = freeSpot(a, LAPTOP_SPOT); a.timer = Infinity; break;
     case 'summon':  a.target = freeSpot(a, PORTAL.x - 18); a.timer = Infinity; break; // calls its helper in through the portal
     case 'mail':    setLevel(a, 'floor'); a.target = freeSpot(a, MAIL_SPOT); a.timer = Infinity; break;
@@ -1193,7 +1202,7 @@ function updateAgent(a, dt, t) {
       if (assignWork(a)) { startAction(a, 'work'); break; }
       a.arrived = walkTo(a, a.target, 16, dt) || a.arrived;
       break;
-    case 'read': case 'browse': case 'gaze': case 'tea': case 'book':
+    case 'read': case 'watch': case 'browse': case 'gaze': case 'tea':
       if (walkTo(a, a.target, 16, dt)) {
         if (!a.arrived && a.action === 'tea') { puffSteam(10, 8); a.happy = 1.5; }
         a.arrived = true;
@@ -1310,7 +1319,8 @@ function yawTarget(a, t) {
   switch (a.action) {
     case 'work': case 'fish': case 'leave':
       return a.arrived ? Math.PI : walking;
-    case 'read': case 'book': return a.arrived ? 2.4 : walking; // half turned to the shelf, face still showing
+    case 'read': return a.arrived ? 0.4 : walking; // facing the room, with its page
+    case 'watch': return a.arrived ? 2.4 : walking;   // half turned to the Pi on the shelf
     case 'browse': return a.arrived ? -1.3 : walking; // turned toward the laptop
     case 'summon': return a.arrived ? 1.2 : walking;  // facing the portal
     case 'calendar': case 'ship': return a.arrived ? Math.PI : walking;
@@ -1366,9 +1376,9 @@ function announce(a) {
 function sync(list) {
   world.sessions = list.length;
   // busy sessions first, so idle ones are the ones left out when the room is full
-  const order = { working: 0, error: 0, waiting: 1, thinking: 2, done: 3 };
+  const order = { working: 0, error: 0, waiting: 1, thinking: 2, background: 3, done: 4 };
   const shown = list.filter(c => cfg.helpers || !c.parent)
-    .sort((p, q) => (order[p.state] ?? 4) - (order[q.state] ?? 4)).slice(0, Math.min(MAX_AGENTS, cfg.max));
+    .sort((p, q) => (order[p.state] ?? 5) - (order[q.state] ?? 5)).slice(0, Math.min(MAX_AGENTS, cfg.max));
   const ids = new Set(shown.map(c => c.id));
   for (const c of shown) applyState(agents.find(a => a.id === c.id) || spawnAgent(c), c);
   for (const a of agents) if (!ids.has(a.id) && a.action !== 'leave') { a.task = null; startAction(a, 'leave'); }
@@ -1376,30 +1386,28 @@ function sync(list) {
 }
 
 const DEMO = [
-  { id: 'demo-a', name: 'Opus 5.5', project: 'Agent Room', colour: '#D97757' },
-  { id: 'demo-b', name: 'Sonnet 5.5', project: 'Website', colour: '#6A9BCC' },
+  { id: 'demo-a', name: 'Opus 5.6', project: 'Agent Room', colour: '#D97757' },
+  { id: 'demo-b', name: 'Sonnet 5.6', project: 'Website', colour: '#6A9BCC' },
   { id: 'demo-c', name: 'Haiku 5.5', project: 'Scripts', colour: '#7FA36B' },
   { id: 'demo-d', name: 'Fable 5.1', project: 'Docs', colour: '#B08AD9' },
   { id: 'demo-a1', parent: 'demo-a', name: 'Explore', project: 'Agent Room', colour: '#D97757', desc: 'Find the API routes' }
 ];
 const DEMO_TOOLS = ['Edit', 'Edit', 'Write', 'Bash', 'Bash', 'Read', 'Grep', 'WebSearch', 'TodoWrite', 'mcp__gmail__send', 'mcp__calendar__create_event'];
-const DEMO_TODOS = ['Read the tracker', 'Add the window views', 'Hook up alerts', 'Write the tests', 'Update the docs'];
-const DEMO_WORDS = { working: 'Working', thinking: 'Thinking', waiting: 'May need you', error: 'Fixing an error', done: 'Done', off: 'Idle' };
+const DEMO_WORDS = { working: 'Working', thinking: 'Thinking', waiting: 'May need you', error: 'Fixing an error', done: 'Done', off: 'Idle', background: 'Waiting for background work' };
 
 // Made-up sessions that change every 10 seconds, and sometimes come and go
 function demoState() {
   const k = Math.floor(Date.now() / 10000);
   return DEMO.filter((s, i) => (k + i * 3) % 9 !== 0 && !(s.parent && k % 3 === 0)).map((s, i) => {
     const r = hash(k * 7 + i);
-    const state = r < 0.5 ? 'working' : r < 0.6 ? 'thinking' : r < 0.68 ? 'waiting' : r < 0.72 ? 'error' : r < 0.92 ? 'done' : 'off';
+    const state = r < 0.5 ? 'working' : r < 0.6 ? 'thinking' : r < 0.68 ? 'waiting' : r < 0.72 ? 'error' : r < 0.8 ? 'background' : r < 0.92 ? 'done' : 'off';
     const tool = state === 'working' ? DEMO_TOOLS[Math.floor(hash(k * 3 + i) * DEMO_TOOLS.length)] : '';
     const now = Date.now() / 1000;
-    return Object.assign({ parent: '', state, tool, word: DEMO_WORDS[state], step: tool ? tool + ': src/app.js' : '',
+    return Object.assign({ parent: '', state, tool, word: DEMO_WORDS[state], step: tool ? tool + ': src/app.js' : state === 'background' ? 'Waiting for: npm run build' : '',
       turn: state === 'working' ? '1m 20s' : '', context: i === 1 ? '176k tokens' : '68k tokens', steps: 40 + i * 7, rate: 5 + i,
-      todos: i === 0 ? DEMO_TODOS.map((text, n) => ({ text, status: n < k % 5 ? 'completed' : n === k % 5 ? 'in_progress' : 'pending' })) : [],
-      todo_age: 5, edit: { file: 'app.js', added: 12 + (k % 7), removed: k % 4 },
+      tasks: i === 0 ? [k % 5, 5] : [0, 0], edit: { file: 'app.js', added: 12 + (k % 7), removed: k % 4 },
       test: i === 0 ? (k % 2 ? 'pass' : 'fail') : '', test_age: now % 10,
-      pushes: i === 0 ? Math.floor(now / 30) : 0, background: i === 2 ? 1 : 0, streak: state === 'error' ? 3 : 0 }, s);
+      pushes: i === 0 ? Math.floor(now / 30) : 0, background: state === 'background' ? 2 : i === 2 ? 1 : 0, streak: state === 'error' ? 3 : 0 }, s);
   });
 }
 
@@ -1413,6 +1421,7 @@ async function poll() {
     world.today = d.today || null;
     world.plant = d.plant || null;
     world.update = d.update || null;
+    world.hooks = d.hooks || 'off';
     sync(d.claudes || []);
   } catch (e) {
     // server stopped: the desktop app window (opened with ?app) closes itself; elsewhere keep the last picture
@@ -1485,6 +1494,8 @@ function fillPanel() {
   $('sPlant').value = cfg.plant;
   $('sClaudes').value = cfg.claudes;
   $('sSound').checked = cfg.sound;
+  $('sTv').value = 'https://youtu.be/' + cfg.tv;
+  $('sTvNote').textContent = 'Tap the screen above the shelf to play or stop.';
   $('sUpdates').checked = cfg.updates;
   $('sFps').value = String(cfg.fps);
   $('sRest').checked = cfg.rest;
@@ -1497,6 +1508,7 @@ function fillPanel() {
   $('sFull').parentNode.style.display = document.fullscreenEnabled ? '' : 'none';
   $('sFull').textContent = document.fullscreenElement ? 'LEAVE FULL SCREEN' : 'FULL SCREEN';
   showUpdate();
+  showHooks();
   for (const [k] of SHOW) $('sShow_' + k).checked = shown(k);
   $('sResults').replaceChildren();
   $('sNote').textContent = params.has('noweather') ? '?noweather is on' : '';
@@ -1512,15 +1524,32 @@ function openSettings() {
 const UPDATE_PROMPT = 'Please update my Claude Office skill to the newest version from https://github.com/devtint/CLAUDE-OFFICE '
   + '(follow the "Update from an older version" steps in its README).';
 
+// The office hooks in Claude Code's settings are from an older version (or their folder has moved)
+const HOOKS_PROMPT = 'Please update my Claude Office hooks: in my Claude Office folder (usually ~/.claude/skills/claude-office) '
+  + 'run "install.py --hooks" with Python, then tell me to start a new Claude Code session.';
+
+function copyButton(label, prompt) {
+  const copy = el('button', '', label);
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(prompt); copy.textContent = 'COPIED, PASTE IT INTO CLAUDE CODE'; }
+    catch (e) { copy.textContent = 'COULD NOT COPY'; }
+  };
+  return copy;
+}
+
+function showHooks() {
+  const box = $('sHooks'), old = world.hooks === 'old';
+  box.classList.toggle('on', old);
+  if (old) box.replaceChildren(document.createTextNode('THE OFFICE HOOKS ARE OUT OF DATE'),
+    el('div', '', 'Install them again so the office sees everything Claude Code reports.'),
+    copyButton('COPY THE HOOKS PROMPT', HOOKS_PROMPT));
+}
+
 function showUpdate() {
   const u = world.update, box = $('sUpdate');
   box.classList.toggle('on', !!u);
   if (!u) return;
-  const copy = el('button', '', 'COPY THE UPDATE PROMPT');
-  copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(UPDATE_PROMPT); copy.textContent = 'COPIED, PASTE IT INTO CLAUDE CODE'; }
-    catch (e) { copy.textContent = 'COULD NOT COPY'; }
-  };
+  const copy = copyButton('COPY THE UPDATE PROMPT', UPDATE_PROMPT);
   box.replaceChildren(document.createTextNode(`NEW VERSION: ${u.behind} change${u.behind > 1 ? 's' : ''}`),
     el('div', '', u.latest ? 'Latest: ' + u.latest : ''), copy);
 }
@@ -1580,6 +1609,11 @@ function bindSettings() {
   on('sPlant', 'change', e => { cfg.plant = e.value; }); // only the look changes: the growth is the server's
   on('sClaudes', 'change', e => { cfg.claudes = e.value; });
   on('sSound', 'change', e => { cfg.sound = e.checked; soundOn(); });
+  on('sTv', 'change', e => {
+    const id = e.value.trim() ? videoId(e.value) : DEFAULTS.tv;
+    $('sTvNote').textContent = id ? 'Tap the screen above the shelf to play or stop.' : 'That is not a YouTube video link.';
+    if (id) { cfg.tv = id; e.value = 'https://youtu.be/' + id; syncTv(); }
+  });
   on('sUpdates', 'change', e => { cfg.updates = e.checked; });
   on('sFps', 'change', e => { cfg.fps = +e.value; });
   on('sRest', 'change', e => { cfg.rest = e.checked; });
@@ -1594,11 +1628,11 @@ function bindSettings() {
     const label = el('label', 'check');
     label.append(box, document.createTextNode(' ' + name));
     $('sShow').append(label);
-    on(box.id, 'change', e => { cfg['show_' + k] = e.checked; });
+    on(box.id, 'change', e => { cfg['show_' + k] = e.checked; syncTv(); });
   }
   $('sFind').addEventListener('click', findCity);
   $('sCity').addEventListener('keydown', e => { if (e.key === 'Enter') findCity(); });
-  $('sReset').addEventListener('click', () => { Object.assign(cfg, DEFAULTS); fillPanel(); fetchWeather(); applyScreen(); saveSettings(); });
+  $('sReset').addEventListener('click', () => { Object.assign(cfg, DEFAULTS); fillPanel(); fetchWeather(); applyScreen(); syncTv(); saveSettings(); });
   $('sClose').addEventListener('click', closeSettings);
   panel.addEventListener('pointerdown', e => { if (e.target === panel) closeSettings(); });
   addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
@@ -1621,6 +1655,75 @@ function applyScreen() {
 function pixelShift() {
   const [dx, dy] = cfg.shift ? SHIFTS[Math.floor(Date.now() / 1000 / SHIFT_SECS) % SHIFTS.length] : [0, 0];
   canvas.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : '';
+  placeTv();
+}
+
+// ---------- The office screen: a YouTube player on the wall above the shelf (Claude FM unless changed) ----------
+// Nothing is asked of YouTube until the screen is tapped, and stopping it takes the player away again.
+// On a big enough page the player sits in the wall screen itself; in a small window or side panel it
+// would be too small to use, so it docks under the room and the wall screen shows a little equaliser.
+
+const TV = { x: 222, y: 2, w: 78, h: 44 }; // the glass, in room pixels
+const TV_WALL_MIN = 200;                   // CSS pixels wide before the player moves onto the wall
+const tv = { on: false, id: '', wall: false, el: document.getElementById('tv') };
+
+function videoId(str) { // from any YouTube link (watch, live, share, embed, shorts), or a bare id
+  const s = str.trim();
+  if (/^[\w-]{11}$/.test(s)) return s;
+  const m = /^(?:https?:\/\/)?(?:[\w-]+\.)*(?:youtube(?:-nocookie)?\.com|youtu\.be)\/(?:.*[?&]v=|live\/|embed\/|shorts\/)?([\w-]{11})(?![\w-])/.exec(s);
+  return m ? m[1] : '';
+}
+
+function toggleTv() { tv.on = !tv.on; syncTv(); }
+
+function syncTv() {
+  if (!shown('tv')) tv.on = false;
+  const id = tv.on ? cfg.tv : '';
+  if (id !== tv.id) {
+    tv.id = id;
+    // the tap that turned it on lets the player start with sound
+    tv.el.src = id ? `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0` : 'about:blank';
+  }
+  resize();
+}
+
+function placeTv() {
+  const st = tv.el.style;
+  st.display = tv.on ? 'block' : 'none';
+  listEl.style.paddingRight = '';
+  if (!tv.on) return;
+  const r = canvas.getBoundingClientRect(), k = r.width / W;
+  tv.wall = TV.w * k >= TV_WALL_MIN;
+  let x = r.left + (TV.x + offsetX()) * k, y = r.top + TV.y * k, w = TV.w * k, h = TV.h * k;
+  if (!tv.wall) {
+    w = Math.min(innerWidth, 356); h = 200; // YouTube asks for at least 200 by 200
+    x = innerWidth - w; y = innerHeight - h;
+    if (listEl.style.display === 'block') { // beside the session list, or under it in a narrow panel
+      if (innerWidth >= w + 260) listEl.style.paddingRight = w + 14 + 'px';
+      else listEl.style.height = Math.max(0, parseFloat(listEl.style.height) - h) + 'px';
+    }
+  }
+  Object.assign(st, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+}
+
+function drawTv(t) {
+  const { x, y, w, h } = TV;
+  still(`tv ${tv.on} ${cfg.tv === DEFAULTS.tv}`, x - 1, y - 1, w + 2, h + 5, () => {
+    rect(C.navy, x - 1, y - 1, w + 2, h + 5);
+    rect(C.blue, x - 1, y - 1, w + 2, 1);
+    rect(C.night, x, y, w, h);
+    rect(tv.on ? C.green : C.amber, x + w - 4, y + h + 1, 2, 1); // the power light
+    if (tv.on) return;
+    for (let i = 0; i < 5; i++) rect(C.amber, x + w / 2 - 2 + i, y + 13 + i, 1, 9 - i * 2); // a play button
+    const title = cfg.tv === DEFAULTS.tv ? 'CLAUDE FM' : 'TAP TO PLAY';
+    text(C.blue, title, x + Math.round((w - title.length * 4 + 1) / 2), y + 28);
+  });
+  if (!tv.on || tv.wall) return;
+  for (let i = 0; i < 18; i++) { // the player is under the room: the wall screen keeps the beat
+    const n = 2 + Math.round((calm() ? 0.4 : hash(i * 7 + Math.floor(t * 6))) * 24);
+    rect(n > 20 ? C.amber : C.green, x + 3 + i * 4, y + 34 - n, 3, n);
+  }
+  text(C.white, 'ON AIR', x + Math.round(w / 2) - 12, y + 37);
 }
 
 function toggleFull() {
@@ -1652,6 +1755,7 @@ addEventListener('keydown', e => {
   if (k === 'f') toggleFull();
   else if (k === 's') panel.classList.contains('open') ? closeSettings() : openSettings();
   else if (k === 'm') { cfg.sound = !cfg.sound; $('sSound').checked = cfg.sound; soundOn(); saveSettings(); }
+  else if (k === 't') { if (shown('tv')) toggleTv(); }
   else if (k === '[' || k === ']') {
     cfg.brightness = Math.min(100, Math.max(30, cfg.brightness + (k === ']' ? 10 : -10)));
     $('sBright').value = String(cfg.brightness);
@@ -1768,6 +1872,7 @@ function paintRoom(v) {
 
 function drawLights(t, s) {
   glow(wallLight(), 172, 100, 78, 36);                                                   // monitor glow
+  if (tv.on) glow(wallLight(), TV.x + TV.w / 2, TV.y + TV.h / 2, TV.w / 2 + 12, TV.h / 2 + 10, 0.4); // the office screen
   const pr = Math.round(26 * portalSize());
   if (pr > 3) glow(world.portalFlare > 0 ? C.green : wallLight(), PORTAL.x, PORTAL.y, pr, pr, 0.35); // portal glow
   if (lightning()) glow(C.blue, 66, 110, 80, 60, 0.6);
@@ -2687,18 +2792,6 @@ function drawShelf(t) {
   rect(C.wood, x + 6, y + 3, 2, 6);
   rect(C.wood, x + w - 8, y + 3, 2, 6);
 
-  const reading = agents.some(a => (a.action === 'read' || a.action === 'book') && a.arrived);
-  const books = [[5, 18, C.amber], [4, 15, C.blue], [6, 20, C.white], [4, 16, C.green], [5, 19, C.oak], [4, 14, C.blue], [5, 17, C.amber]];
-  let bx = x + 3;
-  books.forEach(([bw, bh, c], i) => {
-    const out = reading && i === Math.floor(t / 3) % books.length ? 3 : 0; // a book pulled out while someone reads
-    rect(c, bx, y - bh - out, bw, bh);
-    rect(C.night, bx + 1, y - bh + 3 - out, bw - 2, 1);
-    rect(C.night, bx + 1, y - 4 - out, bw - 2, 1);
-    bx += bw + 1;
-  });
-  for (let i = 0; i < 14; i++) rect(C.green, bx + 1 + Math.floor(i / 4), y - 1 - i, 4, 1);
-
   drawRaspberryPi(x + 58, y, t);
   drawCable();
 }
@@ -2712,9 +2805,10 @@ function drawRaspberryPi(x, y, t) {
   gear.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === '#') dot(g, x + 1 + i / 2, y - 3.5 + j / 2); }));
   rect(C.white, x + 5, y - 3, 3, 2);
   rect(C.navy, x + 18, y - 5, 1, 2);
-  if (world.update && Math.sin(t * 4) > -0.2) { // a newer version is out: tap the Pi
+  const badge = world.update ? 'NEW' : world.hooks === 'old' ? 'FIX' : ''; // a newer version, or old hooks: tap the Pi
+  if (badge && Math.sin(t * 4) > -0.2) {
     rect(C.amber, x + 2, y - 16, 15, 7);
-    text(C.night, 'NEW', x + 4, y - 15);
+    text(C.night, badge, x + 4, y - 15);
     px(C.amber, x + 9, y - 9); px(C.amber, x + 9, y - 8);
   }
   const party = world.piParty > 0;
@@ -2866,7 +2960,7 @@ function drawLaptop(t) {
   rect(C.navy, x - 3, y + 23, 40, 1);
   text(C.amber, 'TABS', x + 4, y + 4);
   text(C.green, String(world.sessions).padStart(2, '0'), x + 22, y + 4);
-  const tone = { code: C.amber, fix: C.amber, run: C.blue, read: C.white, web: C.blue, wait: C.amber, done: C.green };
+  const tone = { code: C.amber, fix: C.amber, run: C.blue, read: C.white, web: C.blue, wait: C.amber, done: C.green, watch: C.oak };
   agents.slice(0, 6).forEach((a, i) => {
     const blink = a.activity === 'wait' && Math.floor(t * 3) % 2;
     rect(blink ? C.night : tone[a.activity] || C.navy, x + 4 + i * 4, y + 12, 3, 3);
@@ -3207,6 +3301,18 @@ function drawAgentSigns(a, t, o, yaw, w, h, s, feet) {
     rect(C.white, feet.x - 0.5, top + 1, 1, 4);
     rect(C.wood, feet.x - 3, top + 4, 6, 1);
   }
+  if (a.action === 'read' && a.arrived) { // the file it is reading, a line at a time
+    rect(C.white, feet.x - 3, top - 4, 7, 8);
+    for (let i = 0; i < 3; i++) rect(i === Math.floor(t * 1.5) % 3 ? C.amber : C.blue, feet.x - 2, top - 3 + i * 2, i === 2 ? 3 : 5, 1);
+  }
+  if (a.action === 'watch' && a.arrived) { // an hourglass: background work will wake it up
+    const x = feet.x - 3, y = top - 5, sand = Math.floor(t * 1.5) % 4; // the sand runs down, then it starts again
+    rect(C.blue, x, y, 7, 1); rect(C.blue, x, y + 8, 7, 1);
+    for (let i = 0; i < 7; i++) {
+      const half = Math.abs(3 - i), sandy = i < 3 ? i >= sand : i > 6 - sand;
+      rect(sandy || i === 3 ? C.amber : C.navy, x + 3 - half * 0.75, y + 1 + i, 1 + half * 1.5, 1);
+    }
+  }
   if (a.napping) text(C.white, 'ZZ', feet.x - 4, top - 2);
   if (a.action === 'chat' && a.arrived && a.mate) { // teammates take turns talking
     const talker = Math.floor(t * 1.5) % 2 ? a : a.mate;
@@ -3414,6 +3520,7 @@ function draw(t) {
   if (shown('calendar')) drawCalendar();
   if (shown('today')) drawStats();
   drawFestiveWall(t);
+  if (shown('tv')) drawTv(t);
   drawShelf(t);
   if (shown('touches')) drawTouches(t, sk);
   if (shown('plant')) drawPlant(t);
@@ -3453,10 +3560,8 @@ addEventListener('keydown', () => { touchedAt = now; });
 // Asking for every screen refresh and skipping most of them still wakes the page and the browser's
 // graphics 60 times a second; so the page sleeps until just before its next frame is due, then asks
 // for the refresh that lines it up with the screen (at 10 fps, 20 wake-ups a second instead of 60).
-// ?everyframe asks for every refresh as before, to compare.
-const EVERY_FRAME = params.has('everyframe');
 function nextFrame(wait) {
-  if (wait > 0.02 && !EVERY_FRAME) setTimeout(() => requestAnimationFrame(frame), (wait - 0.012) * 1000);
+  if (wait > 0.02) setTimeout(() => requestAnimationFrame(frame), (wait - 0.012) * 1000);
   else requestAnimationFrame(frame);
 }
 
@@ -3492,9 +3597,8 @@ function showCard(a, e) {
     el('div', 'name', (c.name || 'Claude') + (c.project ? ' . ' + c.project : '')),
     el('div', 'state', c.word || c.state || ''));
   if (c.step || c.desc) card.append(el('div', 'step', c.step || c.desc));
-  const done = (c.todos || []).filter(i => i.status === 'completed').length;
   const facts = [c.turn && 'Turn ' + c.turn, c.steps && c.steps + ' steps', c.context && 'Context ' + c.context,
-    c.todos && c.todos.length && 'Tasks ' + done + '/' + c.todos.length, c.test && 'Tests ' + (c.test === 'pass' ? 'passing' : 'failing'),
+    c.tasks && c.tasks[1] && 'Tasks ' + c.tasks.join('/'), c.test && 'Tests ' + (c.test === 'pass' ? 'passing' : 'failing'),
     c.commits && c.commits + ' commits', c.pushes && c.pushes + ' pushed'].filter(Boolean);
   if (facts.length) card.append(el('div', 'step', facts.join('  |  ')));
   card.style.display = 'block';
@@ -3532,6 +3636,7 @@ canvas.addEventListener('pointerdown', e => {
   else if (hit(PORTAL.x - PORTAL.rx, PORTAL.y - PORTAL.ry, PORTAL.x + PORTAL.rx, PORTAL.y + PORTAL.ry)) {
     if (world.portal.open > 0) world.portalFlare = 1; else world.portal.peek = 9; // asks the cat to open it
   }
+  else if (shown('tv') && hit(TV.x - 2, 0, TV.x + TV.w + 2, TV.y + TV.h + 4)) toggleTv();
   else if (shown('clock') && hit(138, 26, 188, 56)) { cfg.clock24 = !cfg.clock24; saveSettings(); }
   else if (shown('cup') && hit(CUP_X - 2, 110, CUP_X + 13, 128)) puffSteam(25, 12);
   else if (hit(278, 52, 300, 62)) { world.piParty = 0.6; openSettings(); } // the Pi runs the room: its settings
@@ -3552,7 +3657,7 @@ function resize() {
   const full = !!document.fullscreenElement || (innerWidth >= screen.width && innerHeight >= screen.height);
   const spare = full ? 0 : innerHeight - Math.floor(H * s);
   listEl.style.display = spare > 80 ? 'block' : 'none';
-  listEl.style.height = spare + 'px';
+  listEl.style.height = spare + 'px'; // placeTv (below, by way of pixelShift) may take part of it
   document.body.style.justifyContent = spare > 80 ? 'flex-start' : 'center';
   pixelShift();
 }

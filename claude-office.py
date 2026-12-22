@@ -20,11 +20,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import install  # noqa: E402
 import tracker as pet  # noqa: E402
 
 PORT = 7788
 # / is the room; everything happens in that one page
 PAGES = {'/': 'workspace.html'}
+STOP_HEADER = 'X-Claude-Office'  # sent by --stop here and in open-office.pyw
 URL = f'http://127.0.0.1:{PORT}'
 
 
@@ -42,6 +44,8 @@ def state(tracker):
             if s.recent:
                 ts, tname, target = s.recent[-1]
                 step = pet.step_text(tname, target, st in ('working', 'waiting'))  # still open while it waits
+            if st == 'background':
+                step = 'Waiting for: ' + s.waiting_for()
             out.append({
                 'id': s.path,
                 'parent': s.parent.path if s.parent else '',
@@ -49,8 +53,8 @@ def state(tracker):
                 'project': s.project,
                 'colour': colour,
                 'state': st,
-                'word': 'Stopped' if fail else pet.STATE_WORDS.get(st, st),
-                'doing': fail or (pet.tool_word(tool) if tool else ''),
+                'word': 'Stopped' if fail else 'Compacting' if s.compacting() else pet.STATE_WORDS.get(st, st),
+                'doing': fail or ('Compacting the conversation' if s.compacting() else '') or (pet.tool_word(tool) if tool else ''),
                 'step': step,
                 'desc': s.desc,
                 'turn': pet.ago(now - s.turn_start) if s.turn_start and st in ('working', 'thinking', 'waiting') else '',
@@ -62,20 +66,34 @@ def state(tracker):
                 'rate': sum(1 for t in s.tools if now - t < 600),  # steps in the last 10 minutes
                 'newest': s is newest,
                 # for the room: the task list, the latest edit and test, commits and pushes, and more
-                'todos': s.todos[:8],
-                'todo_age': round(now - s.todo_time) if s.todo_time else None,
+                'tasks': [sum(1 for i in s.todos if i['status'] == 'completed'), len(s.todos)],
                 'edit': s.edit,
                 'test': s.test,
                 'test_age': round(now - s.test_time) if s.test_time else None,
                 'commits': sum(1 for _, k in s.events if k == 'commit'),
                 'pushes': sum(1 for _, k in s.events if k == 'push'),
+                'compacting': s.compacting(),
                 'compacted': round(now - s.compact_time) if s.compact_time else None,
-                'background': sum(1 for b in s.background if now - b < 900),
+                'background': s.jobs(),
                 'streak': s.streak,
             })
         today = day_numbers(tracker.sessions.values())
     return {'claudes': out, 'ready': tracker.ready, 'today': today, 'plant': plant(today),
-            'update': update_badge(), 'hooks': os.path.exists(pet.HOOKS_MARKER)}
+            'update': update_badge(), 'hooks': hooks_state()}
+
+
+_hooks = {'mtime': None, 'state': 'off'}
+
+
+def hooks_state():
+    """'off', 'ok' or 'old' (see install.py), worked out again only when Claude Code's settings change."""
+    try:
+        mtime = os.stat(install.SETTINGS).st_mtime
+    except OSError:
+        mtime = 0
+    if mtime != _hooks['mtime']:
+        _hooks.update(mtime=mtime, state=install.hooks_state())
+    return _hooks['state']
 
 
 PLANT_FILE = os.path.join(pet.HOME, '.claude', 'office-plant.json')
@@ -218,7 +236,18 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def local(self):
+        """Only this computer's own address is answered. A website can point its own name at 127.0.0.1 and
+        would then be allowed to read the sessions; its requests still carry that name as the Host."""
+        host = re.sub(r':\d+$', '', self.headers.get('Host') or '').lower()
+        if host in ('127.0.0.1', 'localhost'):
+            return True
+        self.send_error(403)
+        return False
+
     def do_GET(self):
+        if not self.local():
+            return
         self.path = self.path.split('?', 1)[0]
         if self.path == '/settings':
             self.send(json.dumps(pet.settings()), 'application/json')
@@ -238,6 +267,9 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
         elif self.path == '/quit':
+            if not self.headers.get(STOP_HEADER):  # a website can ask for this address, but not with the header
+                self.send_error(403)
+                return
             self.send('bye', 'text/plain')
             threading.Thread(target=self.server_ref.shutdown, daemon=True).start()
         elif self.path in PAGES:
@@ -249,6 +281,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         # settings from the room; JSON only, so another site cannot post here without asking first
+        if not self.local():
+            return
         if self.path != '/settings' or 'application/json' not in (self.headers.get('Content-Type') or ''):
             self.send_error(404)
             return
@@ -273,7 +307,7 @@ def running():
 def main():
     if '--stop' in sys.argv:
         try:
-            urllib.request.urlopen(URL + '/quit', timeout=2)
+            urllib.request.urlopen(urllib.request.Request(URL + '/quit', headers={STOP_HEADER: 'stop'}), timeout=2)
         except OSError:
             pass
         return
