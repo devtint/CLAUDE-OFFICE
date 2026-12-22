@@ -55,31 +55,6 @@
   .panel .tab.on { display: block; }
   .panel button:disabled { opacity: 0.35; cursor: default; }
   .panel :focus-visible, #card :focus-visible { outline: 1px solid #f1ead8; outline-offset: 1px; }
-  #journal .box { width: min(560px, calc(100% - 24px)); }
-  #journal .day { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
-  #journal .span { display: flex; gap: 4px; }
-  #journal .span button { color: #6fa8dc; }
-  #journal .span button.on { color: #0b1026; background: #f2a33a; border-color: #f2a33a; }
-  #journal .bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; }
-  #journal .bars button { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 92px;
-    padding: 0; border: 0; background: none; color: #6fa8dc; font-size: 11px; }
-  #journal .bars i { width: 100%; background: #3ef07a; margin: 2px 0; }
-  #journal .bars b { font-weight: normal; color: #f1ead8; }
-  #journal .nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
-  #journal .num { background: #1a2347; padding: 6px 8px; }
-  #journal .num b { display: block; font-size: 17px; font-weight: normal; color: #f2a33a; white-space: nowrap; }
-  #journal .num span { color: #6fa8dc; font-size: 11px; }
-  #journal .hours { display: flex; align-items: flex-end; gap: 2px; height: 44px; border-bottom: 1px solid #6fa8dc; }
-  #journal .hours div { flex: 1; background: #3ef07a; }
-  #journal .ticks { display: flex; justify-content: space-between; color: #6fa8dc; font-size: 11px; }
-  #journal .weeks { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 12px); grid-auto-columns: 1fr; gap: 3px; }
-  #journal .weeks button { padding: 0; border: 0; min-width: 0; background: #1a2347; }
-  #journal .weeks button.on { outline: 2px solid #f2a33a; }
-  #journal .line { display: flex; gap: 8px; margin: 4px 0; }
-  #journal .line .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  #journal .bar { height: 4px; background: #f2a33a; margin-top: 2px; }
-  @media (max-width: 460px) { #journal .project { flex-wrap: wrap; justify-content: space-between; } #journal .project .grow { flex: 1 0 100%; }
-    #journal .nums { grid-template-columns: 1fr 1fr; } }
   #card.pinned { pointer-events: auto; border-color: #f2a33a; max-height: calc(100% - 24px); overflow-y: auto; }
   #card button { font: inherit; color: #f2a33a; background: #0b1026; border: 1px solid #6fa8dc; padding: 3px 6px; margin: 6px 4px 0 0; cursor: pointer; }
   #hello .box { width: min(400px, calc(100% - 32px)); }
@@ -108,13 +83,6 @@
     <label class="check"><input type="checkbox" id="hAlerts"> Chime when a Claude needs me</label>
     <label class="check"><input type="checkbox" id="hAuto"> Start the office with Claude Code<span class="note" id="hAutoWhy"></span></label>
     <div class="foot"><span class="note">Tap things. The cat likes it.</span><button id="hGo">OPEN THE OFFICE</button></div>
-  </div>
-</div>
-<div id="journal" class="panel">
-  <div class="box" role="dialog" aria-modal="true" aria-label="Journal">
-    <div class="head"><span>JOURNAL</span><span class="span"><button id="jDay">DAY</button><button id="jWeek">WEEK</button><button id="jClose" aria-label="Close">X</button></span></div>
-    <div id="jBody"></div>
-    <div class="foot"><span class="note" id="jNote">Kept on this computer only</span><button id="jCard">SAVE A POSTCARD</button></div>
   </div>
 </div>
 <div id="settings" class="panel">
@@ -171,7 +139,7 @@
       <label class="check"><input type="checkbox" id="sFullStart"> Desktop shortcut opens in full screen</label>
       <label><button id="sFull">FULL SCREEN</button></label>
       <h3>KEYS</h3>
-      <div class="note">F full screen, S settings, J journal, T office screen, M sound, P postcard, [ and ] brightness</div>
+      <div class="note">F full screen, S settings, T office screen, M sound, P postcard, [ and ] brightness</div>
     </div>
 
     <div class="tab" data-tab="OFFICE">
@@ -1504,48 +1472,12 @@ function demoState() {
     const now = Date.now() / 1000;
     return Object.assign({ parent: '', state, tool, word: DEMO_WORDS[state], step: tool ? tool + ': src/app.js' : state === 'background' ? 'Waiting for: npm run build' : '',
       turn: state === 'working' ? '1m 20s' : '', context: i === 1 ? '176k tokens' : '68k tokens', steps: 40 + i * 7, rate: 5 + i,
-      tasks: i === 0 ? [k % 5, 5] : [0, 0], task: i === 0 ? 'Add a journal to the office' : '',
+      tasks: i === 0 ? [k % 5, 5] : [0, 0], task: i === 0 ? 'Tidy up the settings page' : '',
       recent: ['14:04 Edited app.js', '14:03 Ran a command: Run the tests', '14:02 Read app.js'],
       resume: s.parent ? '' : `cd '/code/${s.project.toLowerCase().replace(' ', '-')}'; claude --resume 00000000-demo`, edit: { file: 'app.js', added: 12 + (k % 7), removed: k % 4 },
       test: i === 0 ? (k % 2 ? 'pass' : 'fail') : '', test_age: now % 10,
       pushes: i === 0 ? Math.floor(now / 30) % 1000 : 0, background: state === 'background' ? 2 : i === 2 ? 1 : 0, streak: state === 'error' ? 3 : 0 }, s);
   });
-}
-
-// The made-up day behind the demo's journal
-function demoJournal(day) {
-  const today = new Date(), iso = d => new Date(d - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
-  const days = Array.from({ length: 84 }, (_, i) => {
-    const d = new Date(today); d.setDate(d.getDate() - 83 + i);
-    const free = (d.getDay() % 6 === 0 && hash(i) < 0.7 || hash(i + 9) < 0.12) && i < 78;
-    return { date: iso(d), minutes: free ? 0 : 60 + Math.round(hash(i * 3) * 70) * 5 };
-  });
-  const shownDay = days.find(d => d.date === day) || days[83], k = days.indexOf(shownDay), some = shownDay.minutes > 0;
-  const shape = [0, 0, 0, 0, 0, 0, 0, 0, 20, 55, 60, 45, 5, 40, 60, 60, 30, 10, 0, 0, 25, 35, 0, 0];
-  const commits = [['16:42', 'Website', 'Make the menu work with a keyboard'], ['15:20', 'Agent Room', 'Add a journal to the office'],
-    ['14:05', 'Agent Room', 'Fix the cat walking through the desk'], ['11:12', 'Website', 'Load pictures only when they are seen'],
-    ['09:48', 'Scripts', 'Name the backups after their date']];
-  return { date: shownDay.date, today: days[83].date, ready: true, minutes: shownDay.minutes, streak: 6, days,
-    hours: shape.map((m, i) => some ? Math.min(60, Math.round(m * (0.6 + hash(k * 24 + i) * 0.8) / 5) * 5) : 0),
-    done: some ? 12 : 0, commit: some ? 5 : 0, push: some ? 2 : 0, pass: some ? 9 : 0, fail: some ? 1 : 0, added: some ? 842 : 0, removed: some ? 317 : 0,
-    projects: some ? [['Agent Room', 0.6, 7, 2], ['Website', 0.45, 4, 2], ['Scripts', 0.15, 1, 1]].map(([name, part, done, commit]) =>
-      ({ name, minutes: Math.round(shownDay.minutes * part / 5) * 5, done, commit, added: Math.round(842 * part / 1.2), removed: Math.round(317 * part / 1.2) })) : [],
-    commit_list: some ? commits.map(([time, project, text]) => ({ time, project, text })) : [],
-    models: some ? DEMO.slice(0, 3).map((m, i) => ({ name: m.name, colour: m.colour, minutes: Math.round(shownDay.minutes / (i + 1.4) / 5) * 5 })) : [] };
-}
-
-function demoWeek(day) {
-  const d = demoJournal(day), monday = mondayOf(d.date), dates = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-  const parts = dates.filter(x => x <= d.today && x >= d.days[0].date).map(demoJournal), rows = {}, models = {};
-  const sum = k => parts.reduce((n, p) => n + p[k], 0);
-  const add = (into, x) => { const r = into[x.name] = into[x.name] || { ...x, minutes: 0, done: 0, commit: 0, added: 0, removed: 0 };
-    for (const k of ['minutes', 'done', 'commit', 'added', 'removed']) r[k] += x[k] || 0; };
-  for (const p of parts) { p.projects.forEach(x => add(rows, x)); p.models.forEach(x => add(models, x)); }
-  const total = Object.fromEntries(['minutes', 'done', 'commit', 'push', 'pass', 'fail', 'added', 'removed'].map(k => [k, sum(k)]));
-  return { ...d, ...total, projects: Object.values(rows), models: Object.values(models), hours: d.hours.map((_, h) => parts.reduce((n, p) => n + p.hours[h], 0)),
-    commit_list: parts.reverse().flatMap(p => p.commit_list.slice(0, 2).map(c => ({ ...c, date: p.date }))),
-    week: dates.map(date => ({ date, minutes: (d.days.find(x => x.date === date) || { minutes: 0 }).minutes })),
-    before: Object.fromEntries(Object.entries(total).map(([k, n]) => [k, k === 'minutes' ? Math.round(n * 0.8 / 5) * 5 : Math.round(n * 0.8)])) };
 }
 
 const demoToday = () => ({ done: 12, commit: 5, push: 2, pass: 9, fail: 1, top: '#D97757' });
@@ -1801,11 +1733,7 @@ function bindSettings() {
   showTab(TABS[0]);
   $('sReset').addEventListener('click', () => { Object.assign(cfg, DEFAULTS); fillPanel(); fetchWeather(); applyScreen(); syncTv(); saveSettings(); });
   $('sClose').addEventListener('click', closePanels);
-  $('jClose').addEventListener('click', closePanels);
   $('hGo').addEventListener('click', closePanels);
-  $('jCard').addEventListener('click', () => postcard(journal.week ? journal.date : ''));
-  $('jDay').addEventListener('click', () => openJournal(journal.date, false));
-  $('jWeek').addEventListener('click', () => openJournal(journal.date, true));
   on('hAlerts', 'change', e => setAlerts(e.checked));
   on('hAuto', 'change', e => { cfg.autostart = e.checked ? 'server' : 'off'; });
   for (const p of document.querySelectorAll('.panel')) p.addEventListener('pointerdown', e => { if (e.target === p) closePanels(); });
@@ -1928,7 +1856,6 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === 'f') toggleFull();
   else if (k === 's') panel.classList.contains('open') ? closePanels() : openSettings();
-  else if (k === 'j') $('journal').classList.contains('open') ? closePanels() : openJournal();
   else if (k === 'p') postcard();
   else if (k === 'm') { cfg.sound = !cfg.sound; $('sSound').checked = cfg.sound; soundOn(); saveSettings(); }
   else if (k === 't') { if (shown('tv')) toggleTv(); }
@@ -1956,143 +1883,12 @@ function openHello() {
   $('hello').classList.add('open');
 }
 
-// ---------- The journal: tap the Today board, or press J (see journal.py) ----------
-
-const spell = m => m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`;
-const weekName = monday => dayName(monday, { day: 'numeric', month: 'short' }) + ' to ' + dayName(addDays(monday, 6), { day: 'numeric', month: 'short' });
-const dayName = (iso, how) => new Date(iso + 'T12:00').toLocaleDateString('en-GB', how);
-const many = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : word.endsWith('sh') ? 'es' : 's'}`;
-const addDays = (iso, n) => { const d = new Date(iso + 'T12:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const mondayOf = iso => addDays(iso, -((new Date(iso + 'T12:00Z').getUTCDay() + 6) % 7));
-const journal = { asked: 0, date: '', week: false }; // asked: counts the requests, so a slow answer never replaces a newer one
-
-async function getJournal(day = '', week = false) {
-  if (demo) return week ? demoWeek(day) : demoJournal(day);
-  const r = await fetch('/journal?' + [day && 'day=' + day, week && 'week'].filter(Boolean).join('&'), { cache: 'no-store' });
-  if (!r.ok) throw new Error(r.status);
-  return r.json();
-}
-
-async function openJournal(day = '', week = journal.week) {
-  if (!$('journal').classList.contains('open')) { closePanels(); $('jBody').replaceChildren(el('div', 'note', 'Reading...')); $('journal').classList.add('open'); }
-  const mine = ++journal.asked;
-  let d = null;
-  try { d = await getJournal(day, week); } catch (e) { /* the office was stopped */ }
-  if (mine !== journal.asked) return;
-  Object.assign(journal, { week, date: d ? d.date : day });
-  for (const [id, on] of [['jDay', !week], ['jWeek', week]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', on); }
-  $('jNote').textContent = 'Kept on this computer only';
-  if (d) fillJournal(d); else $('jBody').replaceChildren(el('div', 'note', 'The office is not answering. Start it again to see the journal.'));
-}
-
-function fillJournal(d) {
-  const out = [], move = d.week ? 7 : 1, monday = mondayOf(d.date), what = d.week ? 'week' : 'day';
-  const to = n => { // the first day is as far back as the twelve weeks go, and tomorrow is never open
-    const date = d.week ? addDays(monday, n) : addDays(d.date, n);
-    return date <= d.today && (d.week ? addDays(date, 6) : date) >= d.days[0].date ? date : '';
-  };
-  const step = (label, name, to) => {
-    const b = el('button', '', label);
-    b.setAttribute('aria-label', name);
-    b.disabled = !to;
-    b.onclick = () => openJournal(to);
-    return b;
-  };
-  const day = el('div', 'day');
-  const title = d.week ? (monday === mondayOf(d.today) ? 'This week, ' : '') + weekName(monday)
-    : (d.date === d.today ? 'Today, ' : '') + dayName(d.date, { weekday: 'long', day: 'numeric', month: 'long' });
-  day.append(step('<', `The ${what} before`, to(-move)), el('span', 'name', title), step('>', `The ${what} after`, to(move)));
-  out.push(day);
-  if (!d.ready) out.push(el('div', 'note', 'Still reading the transcripts of the last 30 days, so some numbers can be too low.'));
-
-  const nums = el('div', 'nums');
-  const before = d.before && d.before.minutes ? d.before : null; // a week without any work says nothing about this one
-  for (const [n, word, was] of [[spell(d.minutes), 'with Claude', before && spell(before.minutes)],
-    [d.done, d.done === 1 ? 'turn finished' : 'turns finished', before && before.done],
-    [`${d.commit} / ${d.push}`, 'commits / pushes', before && `${before.commit} / ${before.push}`],
-    [`${d.pass} / ${d.fail}`, 'tests passed / failed', before && `${before.pass} / ${before.fail}`]]) {
-    const box = el('div', 'num');
-    box.append(el('b', '', String(n)), el('span', '', word));
-    if (before) box.append(el('br'), el('span', '', 'was ' + was));
-    nums.append(box);
-  }
-  out.push(nums);
-  if (before) out.push(el('div', 'note', monday === mondayOf(d.today) ? '"was" is last week, up to this same moment.' : '"was" is the week before.'));
-
-  if (d.week) {
-    const bars = el('div', 'bars'), most = Math.max(...d.week.map(x => x.minutes), 1);
-    for (const x of d.week) {
-      const b = el('button'), bar = el('i');
-      bar.style.height = x.minutes ? Math.max(2, Math.round(x.minutes / most * 56)) + 'px' : '0';
-      b.append(el('b', '', x.minutes ? spell(x.minutes) : x.date > d.today ? '' : '-'), bar, el('span', '', dayName(x.date, { weekday: 'short' })));
-      b.setAttribute('aria-label', `${dayName(x.date, { weekday: 'long' })}: ${x.minutes ? spell(x.minutes) : 'nothing'}`);
-      b.disabled = x.date > d.today;
-      b.onclick = () => openJournal(x.date, false);
-      bars.append(b);
-    }
-    out.push(el('h3', '', 'DAY BY DAY'), bars);
-  }
-
-  if (d.minutes) {
-    const hours = el('div', 'hours'), ticks = el('div', 'ticks');
-    const full = d.week ? Math.max(...d.hours) : 60;
-    d.hours.forEach((m, h) => { const b = el('div'); b.style.height = m / full * 100 + '%'; b.title = `${h}:00, ${m} minutes`; hours.append(b); });
-    for (const h of [0, 6, 12, 18, 24]) ticks.append(el('span', '', String(h).padStart(2, '0')));
-    out.push(el('h3', '', d.week ? 'TIME OF DAY' : 'THROUGH THE DAY'), hours, ticks);
-
-    out.push(el('h3', '', 'PROJECTS'));
-    d.projects.forEach((p, i) => {
-      const row = el('div'), line = el('div', 'line project'), bar = el('div', 'bar');
-      const facts = [p.done && many(p.done, 'turn'), p.commit && many(p.commit, 'commit'), (p.added || p.removed) && `+${p.added} -${p.removed}`].filter(Boolean);
-      line.append(el('span', 'grow', cfg.private ? 'Project ' + (i + 1) : p.name), el('span', 'state', facts.join(', ')), el('span', 'name', spell(p.minutes)));
-      bar.style.width = p.minutes / d.minutes * 100 + '%';
-      row.append(line, bar);
-      out.push(row);
-    });
-    if (d.projects.length > 1) out.push(el('div', 'note', 'Projects can overlap: two sessions side by side count for both.'));
-
-    const models = el('div', 'line');
-    for (const m of d.models) {
-      const one = el('span'), box = el('span', '', '\u25a0 ');
-      box.style.color = m.colour;
-      one.append(box, document.createTextNode(`${m.name} ${spell(m.minutes)}`));
-      models.append(one);
-    }
-    models.style.flexWrap = 'wrap';
-    if (d.models.length) out.push(el('h3', '', 'MODELS'), models);
-
-    if (d.commit_list.length && !cfg.private) {
-      out.push(el('h3', '', 'COMMITS'));
-      for (const c of d.commit_list) {
-        const line = el('div', 'line'), what = el('span', 'grow', c.text || 'A commit');
-        what.append(el('span', 'state', '  ' + c.project));
-        line.append(el('span', 'note', (d.week ? dayName(c.date, { weekday: 'short' }) + ' ' : '') + c.time), what);
-        out.push(line);
-      }
-    }
-  } else out.push(el('div', 'empty', d.week ? (monday === mondayOf(d.today) ? 'Nothing yet this week. The cat is waiting.' : 'A week off.')
-    : d.date === d.today ? 'Nothing yet today. The cat is waiting.' : 'A day off.'));
-
-  // twelve weeks, a column each from Monday to Sunday; brighter is longer
-  const weeks = el('div', 'weeks'), first = (new Date(d.days[0].date + 'T12:00').getDay() + 6) % 7;
-  for (let i = 0; i < first; i++) weeks.append(el('i'));
-  for (const x of d.days) {
-    const b = el('button', (d.week ? mondayOf(x.date) === monday : x.date === d.date) ? 'on' : '');
-    b.title = `${dayName(x.date, { weekday: 'short', day: 'numeric', month: 'short' })}: ${x.minutes ? spell(x.minutes) : 'nothing'}`;
-    b.setAttribute('aria-label', b.title);
-    if (x.minutes) b.style.background = `rgba(62, 240, 122, ${0.3 + 0.7 * Math.min(1, x.minutes / 360)})`;
-    b.onclick = () => openJournal(x.date);
-    weeks.append(b);
-  }
-  out.push(el('h3', '', `TWELVE WEEKS${d.streak > 1 ? `, ${d.streak} DAYS IN A ROW` : ''}`), weeks);
-  $('jBody').replaceChildren(...out);
-}
-
 // ---------- The postcard: the room and today's numbers as a picture to share (P). Never any names. ----------
 
-async function postcard(week = '') { // a date for its whole week, otherwise today
-  let d = null;
-  try { d = await getJournal(week, !!week); } catch (e) { /* no numbers, still a nice picture */ }
+const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function postcard() {
+  const d = world.today;
   const strip = 22, out = document.createElement('canvas'), main = ctx, infos = agents.map(a => a.info);
   const words = pops.splice(0); // a Claude that just came in says its project's name
   const paper = document.createElement('canvas');
@@ -2104,24 +1900,14 @@ async function postcard(week = '') { // a date for its whole week, otherwise tod
     rect(C.navy, 0, H, W, strip);
     rect(C.blue, 0, H, W, 1);
     let x = 8;
-    const end = W - 8 - 13 * 4, monday = week && d ? mondayOf(d.date) : '';
-    if (monday) { // the week as seven little bars, before the name of the office
-      const most = Math.max(...d.week.map(x => x.minutes), 1);
-      d.week.forEach((b, i) => {
-        const tall = b.minutes ? Math.max(1, Math.round(b.minutes / most * 14)) : 0;
-        rect(C.night, end - 42 + i * 5, H + 18, 4, 1);
-        rect(C.green, end - 42 + i * 5, H + 18 - tall, 4, tall);
-      });
-    }
+    const end = W - 8 - 13 * 4;
     const put = (color, str) => { // what does not fit is left out
-      if (x + str.length * 4 + 6 > end - (monday ? 44 : 0)) return;
+      if (x + str.length * 4 + 6 > end) return;
       text(color, str, x, H + 9); x += str.length * 4 + 6;
     };
     if (d) {
-      if (monday) put(C.blue, 'WEEK OF ' + dayName(monday, { day: 'numeric', month: 'short' }).slice(0, 6).toUpperCase());
-      put(C.amber, spell(d.minutes).toUpperCase() + ' WITH CLAUDE');
-      if (d.streak > 1 && !monday) put(C.green, `${d.streak} DAYS IN A ROW`);
-      for (const [n, word] of [[d.done, 'turn'], [d.commit, 'commit'], [d.pass, 'test']]) if (n) put(C.white, many(n, word).toUpperCase().replace(',', ''));
+      put(C.amber, 'TODAY');
+      for (const [n, word] of [[d.done, 'turn'], [d.commit, 'commit'], [d.pass, 'test']]) if (n) put(C.white, many(n, word).toUpperCase());
     }
     text(C.blue, 'CLAUDE OFFICE', end + 1, H + 9);
   } finally {
@@ -2136,10 +1922,10 @@ async function postcard(week = '') { // a date for its whole week, otherwise tod
   out.toBlob(blob => {
     const a = el('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `claude-office-${week && d ? 'week-' + mondayOf(d.date) : d ? d.date : 'postcard'}.png`;
+    const at = new Date();
+    a.download = `claude-office-${new Date(at - at.getTimezoneOffset() * 60e3).toISOString().slice(0, 10)}.png`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10e3);
-    $('jNote').textContent = 'Saved with your downloads, without names';
     pop('SAVED', SCENE_W / 2 - 10, 142, C.green);
   }, 'image/png');
 }
@@ -4043,7 +3829,6 @@ canvas.addEventListener('pointerdown', e => {
     if (world.portal.open > 0) world.portalFlare = 1; else world.portal.peek = 9; // asks the cat to open it
   }
   else if (shown('tv') && hit(TV.x - 2, 0, TV.x + TV.w + 2, TV.y + TV.h + 4)) toggleTv();
-  else if (shown('today') && hit(138, 59, 188, 81)) openJournal();
   else if (shown('clock') && hit(138, 26, 188, 56)) { cfg.clock24 = !cfg.clock24; saveSettings(); }
   else if (shown('cup') && hit(CUP_X - 2, 110, CUP_X + 13, 128)) puffSteam(25, 12);
   else if (hit(278, 52, 300, 62)) { world.piParty = 0.6; openSettings(); } // the Pi runs the room: its settings

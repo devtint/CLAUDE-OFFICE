@@ -10,8 +10,7 @@ session is a little Claude. A small local server reads the transcripts in `~/.cl
 Claude. Only one runs at a time, so the start command is always safe to run.
 
 For what the room shows, its settings and keys, read `docs/GUIDE.md` in this folder, but only when the user asks
-about them. Two things they ask for often: the settings open by tapping the Raspberry Pi on the shelf (or `S`), and
-the journal of the day by tapping the Today board (or `J`).
+about them. The settings open by tapping the Raspberry Pi on the shelf (or `S`).
 
 ## Start or show
 
