@@ -17,6 +17,14 @@ NOTICES = ('', 'permission_prompt', 'idle_prompt', 'elicitation_dialog', 'elicit
 FOLDER = os.path.join(os.path.expanduser('~'), '.claude', 'office-hooks')
 
 
+def last_event(name):
+    try:
+        with open(os.path.join(FOLDER, name + '.json'), encoding='utf-8') as fh:
+            return json.load(fh).get('event')
+    except (OSError, ValueError):
+        return ''
+
+
 def main():
     try:
         d = json.load(sys.stdin)
@@ -59,6 +67,16 @@ def main():
                     agent_transcript=d.get('agent_transcript_path') or '')
     elif event == 'PostModelSwitch':
         name = sid + '.model'  # it can come together with SessionStart, so it never replaces that note
+    elif event == 'Stop':  # what still runs and will wake the session up again
+        jobs, crons = d.get('background_tasks'), d.get('session_crons')
+        note['jobs'] = [str(j.get('description') or j.get('command') or j.get('name') or j.get('tool')
+                            or j.get('agent_type') or j.get('type') or '')[:80]
+                        for j in (jobs if isinstance(jobs, list) else []) if isinstance(j, dict)][:20]
+        # a repeating schedule can be days away, so only a one-time wake-up counts as waiting
+        note['wakeups'] = sum(1 for c in (crons if isinstance(crons, list) else [])
+                              if isinstance(c, dict) and c.get('recurring') is False)
+    elif event == 'Notification' and note['type'] == 'idle_prompt' and last_event(name) == 'Stop':
+        return  # it only repeats that the turn is over, and the Stop note says more
     path = os.path.join(FOLDER, name + '.json')
     with open(path + '.tmp', 'w', encoding='utf-8') as fh:
         json.dump(note, fh)

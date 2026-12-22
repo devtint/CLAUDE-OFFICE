@@ -39,7 +39,8 @@ MODEL_COLOURS = {
 }
 OTHER_COLOUR = '#9a948a'
 STATE_WORDS = {'working': 'Working', 'thinking': 'Thinking', 'waiting': 'May need you',
-               'error': 'Fixing an error', 'done': 'Done', 'off': 'Idle'}
+               'error': 'Fixing an error', 'done': 'Done', 'off': 'Idle',
+               'background': 'Waiting for background work'}
 
 TOOL_WORDS = {
     'Bash': 'Running a command', 'PowerShell': 'Running a command',
@@ -383,7 +384,7 @@ class Session:
         self.test_time = 0
         self.edit = None      # the latest edit: {'file', 'added', 'removed'}
         self.compact_time = 0  # when the conversation was last compacted
-        self.background = []  # when background commands started
+        self.background = []  # background commands not reported finished yet: (start time, call id)
         self.streak = 0       # tool errors in a row
         self.hook = None      # the latest note from the office hook, if installed
         self.woke = 0         # when the SessionStart hook said this session started or resumed
@@ -418,6 +419,7 @@ class Session:
                 for tid, status in re.findall(rb'<tool-use-id>([^<]+)</tool-use-id>.*?<status>([a-z]+)</status>', line):
                     if status != b'running':
                         self.done_ids.add(tid.decode())
+                        self.background = [b for b in self.background if b[1] != tid.decode()]
             if b'compact_boundary' in line:  # the conversation was compacted
                 try:
                     self.compact_time = parse_ts(json.loads(line).get('timestamp')) or time.time()
@@ -510,7 +512,7 @@ class Session:
             if kind and tid:
                 self.pending[tid] = kind
             if inp.get('run_in_background'):
-                self.background.append(ts)
+                self.background.append((ts, tid))
 
     def result(self, x, ts):
         """A tool result: counts error streaks and finishes tests, commits and pushes."""
@@ -559,6 +561,25 @@ class Session:
         return bool(h) and h.get('event') == 'PreCompact' and h.get('time', 0) >= self.mtime - 2 \
             and time.time() - h.get('time', 0) < COMPACT_SECS
 
+    def resting(self):
+        """The Stop note, while nothing was written after it; it says what still runs (Claude Code lists it)."""
+        h = self.hook
+        return h if h and h.get('event') == 'Stop' and h.get('time', 0) >= self.mtime - 2 else {}
+
+    def jobs(self):
+        """How many background commands and helpers run: exact after a finished turn with the hooks,
+        otherwise the commands started in the last 15 minutes that have not reported back."""
+        jobs = self.resting().get('jobs')
+        return len(jobs) if jobs is not None else sum(1 for ts, _ in self.background if time.time() - ts < 900)
+
+    def waiting_for(self):
+        """'npm test and 2 more' when the turn is over but background work or a wake-up will go on with it."""
+        note = self.resting()
+        jobs, wakeups = note.get('jobs') or [], note.get('wakeups') or 0
+        if jobs:
+            return (jobs[0] or 'a task') + (f' and {len(jobs) - 1} more' if len(jobs) > 1 else '')
+        return 'a scheduled wake-up' if wakeups else ''
+
     def context_text(self):
         # transcripts do not record the window size; the office hook does (Claude Code 2.1.345 or newer)
         if self.context and self.window >= self.context:
@@ -600,7 +621,7 @@ class Session:
             if event == 'SessionStart' and h.get('time', 0) >= self.mtime:  # nothing since: waiting for you
                 return 'done', ''
             if event in ('Stop', 'Interrupt') or (event == 'PostCompact' and kind == 'manual') or (event == 'Notification' and ('waiting for your input' in text or 'idle' in text)):
-                return 'done', ''
+                return ('background' if self.waiting_for() else 'done'), ''
         msg = d.get('message') or {}
         content = msg.get('content')
         if d['type'] == 'assistant':
@@ -857,7 +878,7 @@ class Tracker(threading.Thread):
 
 
 def log_error():
-    """Keeps the last error in pet-error.log, so a problem can be found without stopping the box."""
+    """Keeps the last error in office-error.log, so a problem can be found without stopping the office."""
     try:
         with open(ERROR_LOG, 'w', encoding='utf-8') as fh:
             fh.write(datetime.now().isoformat() + '\n' + traceback.format_exc())

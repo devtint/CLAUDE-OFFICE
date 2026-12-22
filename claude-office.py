@@ -44,6 +44,8 @@ def state(tracker):
             if s.recent:
                 ts, tname, target = s.recent[-1]
                 step = pet.step_text(tname, target, st in ('working', 'waiting'))  # still open while it waits
+            if st == 'background':
+                step = 'Waiting for: ' + s.waiting_for()
             out.append({
                 'id': s.path,
                 'parent': s.parent.path if s.parent else '',
@@ -72,7 +74,7 @@ def state(tracker):
                 'pushes': sum(1 for _, k in s.events if k == 'push'),
                 'compacting': s.compacting(),
                 'compacted': round(now - s.compact_time) if s.compact_time else None,
-                'background': sum(1 for b in s.background if now - b < 900),
+                'background': s.jobs(),
                 'streak': s.streak,
             })
         today = day_numbers(tracker.sessions.values())

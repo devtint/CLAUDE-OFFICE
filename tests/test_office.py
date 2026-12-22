@@ -150,6 +150,43 @@ class HookNotes(Base):
         self.hook('PostModelSwitch', from_model='claude-opus-5-5', to_model='claude-sonnet-5-6')
         self.assertEqual((self.session.name(), self.session.context_text()), ('Sonnet 5.6', '50k tokens'))
 
+    def shown(self):
+        self.tracker.scan()
+        c = office.state(self.tracker)['claudes'][0]
+        return c['state'], c['step'], c['background']
+
+    def test_background_work(self):
+        build = {'id': '1', 'type': 'shell', 'status': 'running', 'description': 'Build the app', 'command': 'make'}
+        self.hook('Stop', background_tasks=[build, dict(build, id='2')], session_crons=[])
+        self.assertEqual(self.shown(), ('background', 'Waiting for: Build the app and 1 more', 2))
+        self.hook('Notification', notification_type='idle_prompt', message='Claude is waiting for your input')
+        self.assertEqual(self.state(), 'background')  # a minute later it is still waiting
+        self.tool('Read', {'file_path': 'a.py'}, age=-5)  # woken up: the next turn
+        self.assertEqual(self.state(), 'working')
+
+    def test_no_background_work(self):
+        self.hook('Stop', background_tasks=[], session_crons=[])
+        self.assertEqual(self.state(), 'done')
+        self.hook('Stop')  # Claude Code from before it listed the background work
+        self.assertEqual(self.state(), 'done')
+
+    def test_wakeups(self):
+        cron = {'id': '1', 'schedule': '0 9 * * 1-5', 'recurring': True, 'prompt': 'x'}
+        self.hook('Stop', background_tasks=[], session_crons=[cron])
+        self.assertEqual(self.state(), 'done')
+        self.hook('Stop', background_tasks=[], session_crons=[dict(cron, recurring=False)])
+        self.assertEqual(self.shown()[:2], ('background', 'Waiting for: a scheduled wake-up'))
+
+    def test_idle_notice_alone(self):
+        self.hook('Notification', notification_type='idle_prompt', message='Claude is waiting for your input')
+        self.assertEqual(self.state(), 'done')
+
+    def test_background_commands_without_a_note(self):
+        self.tool('Bash', {'command': 'make', 'run_in_background': True}, 'b1')
+        self.assertEqual(self.session.jobs(), 1)
+        self.line('user', '<task-notification><tool-use-id>b1</tool-use-id><status>completed</status></task-notification>')
+        self.assertEqual(self.session.jobs(), 0)
+
     def test_session_start_and_end(self):
         self.hook('SessionEnd', reason='other')
         self.assertTrue(self.session.gone())
