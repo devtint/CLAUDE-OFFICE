@@ -12,6 +12,7 @@ import json
 import os
 import re
 import socket
+import socketserver
 import sys
 import threading
 import time
@@ -318,6 +319,12 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     # on Windows this would let two offices share the port; elsewhere it only allows a quick restart
     allow_reuse_address = os.name != 'nt'
+
+    def server_bind(self):
+        """As in HTTPServer, but without asking the network for this computer's name: on a Mac that can
+        take half a minute, and the office does not use it."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def remove_journal():

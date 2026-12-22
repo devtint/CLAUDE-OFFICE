@@ -9,6 +9,7 @@ Newest first. To update, see "Update from an older version" in the [README](READ
   it left, `~/.claude/office-journal.json`.
 - **A line in a transcript that looks different no longer freezes the room.** It is skipped, and the other
   sessions go on.
+- The office starts at once on a Mac, where it could take half a minute.
 - Turns on the Today board are no longer counted twice when a reply has more than one part.
 - `install.py --hooks` keeps `settings.json` a link when it is one, and two offices can no longer start together.
 - An error that keeps coming back is written to `office-error.log` once, not every second.
