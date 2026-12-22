@@ -19,6 +19,7 @@ JOURNAL_FILE = os.path.join(pet.HOME, '.claude', 'office-journal.json')
 BLOCK = 5               # minutes
 FIRST_DAYS = 30         # the first time, transcripts from this many days are read
 KEEP_DAYS = 366
+SAVE_SECS = 5 * 60       # the file holds a year and is written as a whole, so not after every change
 GRID_DAYS = 12 * 7      # days in the activity grid
 CHUNK = 4 * 1024 * 1024
 # '[main 1a2b3c4] Fix the login' or '[main (root-commit) 1a2b3c4] First version', from git itself
@@ -166,12 +167,16 @@ class Journal(threading.Thread):
         self.files = {}   # transcript path -> Transcript
         self.old = {}     # days from transcripts that Claude Code has deleted
         self.ready = False
+        self.changed = False  # something is not in the file yet
+        self.saved = 0
+        self.saving = threading.Lock()
         self.load()
 
     def run(self):
         while True:
             try:
-                if self.scan():
+                self.scan()
+                if self.changed and not 0 <= time.time() - self.saved < SAVE_SECS:
                     self.save()
             except Exception:
                 pet.log_error()
@@ -197,13 +202,25 @@ class Journal(threading.Thread):
                 pass
 
     def save(self):
+        """Losing the last minutes does no harm: the transcripts are read on from where the file says."""
+        with self.saving:
+            self.write()
+
+    def close(self):
+        """The office stops: keep what is not in the file yet."""
+        if self.changed:
+            self.save()
+
+    def write(self):
         with self.lock:
+            self.changed = False
             data = json.dumps({'version': 1, 'files': {p: t.data() for p, t in self.files.items()}, 'days': self.old},
                               separators=(',', ':'))
         os.makedirs(os.path.dirname(JOURNAL_FILE), exist_ok=True)
         with open(JOURNAL_FILE + '.tmp', 'w', encoding='utf-8') as fh:
             fh.write(data)
         os.replace(JOURNAL_FILE + '.tmp', JOURNAL_FILE)
+        self.saved = time.time()
 
     def scan(self):
         """Reads what is new, newest transcripts first. True if anything changed."""
@@ -242,6 +259,7 @@ class Journal(threading.Thread):
             oldest = (datetime.date.today() - datetime.timedelta(days=KEEP_DAYS)).isoformat()
             for day in [d for d in self.old if d < oldest]:
                 del self.old[day]
+            self.changed = self.changed or changed
         return changed
 
     def day(self, date):

@@ -334,6 +334,7 @@ def main():
     Handler.journal.start()
     threading.Thread(target=update_loop, daemon=True).start()
     server.serve_forever()
+    Handler.journal.close()
 
 
 if __name__ == '__main__':

@@ -488,6 +488,32 @@ class JournalTest(Base):
         self.assertTrue(j.scan())
         self.assertEqual(self.numbers(j)[:2], [20, 2])
 
+    def test_saved_now_and_then(self):
+        """Not after every change, but always when the office stops, and a crash loses nothing."""
+        self.work()
+        j = journal.Journal()
+
+        class Enough(Exception):
+            pass
+        rounds = iter(range(3))
+
+        def sleep(secs):
+            if secs >= 1:
+                n = next(rounds, None)
+                if n is None:
+                    raise Enough
+                self.write(60 + n * 10, 'assistant', 'More', message={'stop_reason': 'end_turn'})
+        with mock.patch.object(journal.time, 'sleep', sleep), mock.patch.object(j, 'write', wraps=j.write) as write:
+            self.assertRaises(Enough, j.run)
+            self.assertEqual(write.call_count, 1)
+        self.assertEqual(self.numbers(j)[1], 4)
+        crashed = journal.Journal()
+        self.assertEqual(self.numbers(crashed)[1], 1)
+        crashed.scan()
+        self.assertEqual(self.numbers(crashed), self.numbers(j))
+        j.close()
+        self.assertEqual(self.numbers(journal.Journal())[1], 4)
+
     def test_result_after_restart(self):
         self.write(0, 'assistant', [{'type': 'tool_use', 'id': 'c1', 'name': 'Bash', 'input': {'command': 'git commit -qm Late'}}])
         j = journal.Journal()

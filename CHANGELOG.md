@@ -4,6 +4,7 @@ Newest first. To update, see "Update from an older version" in the [README](READ
 
 ## December 2026
 
+- The journal is written to disk every five minutes and when the office stops, not after every change.
 - **Weekly summary:** WEEK in the journal shows Monday to Sunday, compared with the week before, and has its own
   postcard.
 - **The journal:** tap the Today board or press `J` for your day (time, projects, turns, commits, tests, models)
