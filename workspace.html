@@ -20,6 +20,7 @@
   .step { color: #f1ead8; opacity: 0.75; word-break: break-word; }
   .empty { color: #6fa8dc; padding: 10px 0; }
   #dim { position: fixed; inset: 0; z-index: 1; background: #000; opacity: 0; pointer-events: none; }
+  #tv { position: fixed; z-index: 0; display: none; border: 0; background: #0b1026; }
   #card { position: fixed; display: none; max-width: 260px; z-index: 2; pointer-events: none;
     background: #1a2347; border: 1px solid #6fa8dc; padding: 7px 9px; }
   #card div { word-break: break-word; }
@@ -52,6 +53,8 @@
 <body>
 <canvas id="scene"></canvas>
 <div id="list"></div>
+<iframe id="tv" title="The office screen (YouTube)" allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+  referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
 <div id="dim"></div>
 <div id="card"></div>
 <div id="settings">
@@ -76,7 +79,10 @@
       <option value="village">Village plaster</option><option value="desert">Desert adobe</option><option value="forest">Forest boards</option></select></label>
     <h3>SHOW IN THE ROOM</h3>
     <div class="grid" id="sShow"></div>
-    <h3>SCREEN</h3>
+    <h3>OFFICE SCREEN</h3>
+    <label>YouTube link <input type="text" id="sTv" maxlength="200" spellcheck="false"></label>
+    <div class="note" id="sTvNote"></div>
+    <h3>DISPLAY</h3>
     <label>Frame rate <select id="sFps"><option value="60">60 fps</option><option value="30">30 fps</option>
       <option value="20">20 fps</option><option value="15">15 fps</option></select></label>
     <label class="check"><input type="checkbox" id="sRest"> Slow to 10 fps while no Claude is working</label>
@@ -85,7 +91,7 @@
     <label class="check"><input type="checkbox" id="sAwake"> Keep the screen awake<span class="note" id="sAwakeWhy"></span></label>
     <label class="check"><input type="checkbox" id="sFullStart"> Desktop shortcut opens in full screen</label>
     <label><button id="sFull">FULL SCREEN</button></label>
-    <div class="note">Keys: F full screen, S settings, M sound, [ and ] brightness</div>
+    <div class="note">Keys: F full screen, S settings, M sound, T office screen, [ and ] brightness</div>
     <h3>ALERTS</h3>
     <label class="check"><input type="checkbox" id="sAlerts"> Chime and notify when a Claude needs you</label>
     <h3>ROOM</h3>
@@ -485,11 +491,11 @@ const cable = makeRope(298, 58, 311, 85, 12, 40);
 const DEFAULTS = { tz: 'Asia/Bangkok', label: 'BKK', city: 'Bangkok', lat: 13.75, lon: 100.5, weather: true, units: 'C',
   clock24: true, alerts: false, idle: 10, max: 8, helpers: true, calm: false, view: 'city', wall: 'view', cat: 'orange', plant: 'leafy', claudes: 'claude', sound: false, volume: 100, updates: true,
   fps: 30, rest: true, brightness: 100, shift: true, awake: false, full: false,
-  show_plant: true, show_cup: true, show_tank: true, show_cat: true, show_clock: true, show_calendar: true, show_today: true, show_mailbox: true, show_rug: true, show_touches: true, show_moth: true, show_season: true };
+  show_plant: true, show_cup: true, show_tank: true, show_cat: true, show_clock: true, show_calendar: true, show_today: true, show_mailbox: true, show_rug: true, show_touches: true, show_moth: true, show_tv: true, tv: 'tRsQsTMvPNg', show_season: true };
 const cfg = Object.assign({}, DEFAULTS);
 // Things in the room that can be hidden in the settings, each with its own switch (show_plant and so on)
 const SHOW = [['plant', 'Plant'], ['cup', 'Tea cup'], ['tank', 'Fish tank'], ['cat', 'Cat'], ['clock', 'Wall clock'],
-  ['calendar', 'Calendar'], ['today', 'Today board'], ['mailbox', 'Mailbox'], ['rug', 'Rug'], ['touches', 'View decorations'], ['moth', 'Moth'], ['season', 'Seasons and holidays']];
+  ['calendar', 'Calendar'], ['today', 'Today board'], ['mailbox', 'Mailbox'], ['rug', 'Rug'], ['touches', 'View decorations'], ['moth', 'Moth'], ['tv', 'Office screen'], ['season', 'Seasons and holidays']];
 const shown = k => cfg['show_' + k] !== false;
 // Calm mode, also on by itself when the computer asks for less motion
 const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -979,8 +985,8 @@ function release(a) {
 const KIND = tool =>
   /^(Edit|Write|NotebookEdit|MultiEdit)$/.test(tool) ? 'code'
   : /^(Bash|PowerShell)$/.test(tool) ? 'run'
-  : /^(Read|Grep|Glob|Skill)$/.test(tool) ? 'read'
-  : /^(Agent|Task)$/.test(tool) ? 'summon'
+  : /^(Read|Grep|Glob|LSP|Skill)$/.test(tool) ? 'read'
+  : /^(Agent|Task|Workflow)$/.test(tool) ? 'summon'
   : /mail|outlook/i.test(tool) ? 'mail'
   : /calendar/i.test(tool) ? 'calendar'
   : /Web|Browser|chrome/.test(tool) ? 'web'
@@ -1004,7 +1010,7 @@ const DESK_ONLY = ['sit', 'sleep', 'gaze', 'fish', 'tea', 'book', 'work', 'busy'
 function applyState(a, c) {
   if (c.colour !== a.info.colour) a.mat = modelMat(c.colour); // the model can change mid-session
   a.info = c;
-  a.napping = c.compacted != null && c.compacted < 12;       // just compacted: a quick nap
+  a.napping = c.compacting || c.compacted != null && c.compacted < 12; // compacting, or just done: a nap
   // a new test result: cheer when it passes, wince when it fails
   if (c.test && c.test_age != null) {
     const stamp = Date.now() / 1000 - c.test_age;
@@ -1054,6 +1060,7 @@ function freeMood(a) {
   if (shown('cup')) moods.push('tea');
   if (shown('cat') && !busyWith('cat')) moods.push('cat', 'cat');
   if (shown('plant') && !busyWith('water')) moods.push('water', ...(plantLook().droop ? ['water', 'water'] : []));
+  if (tv.on) moods.push('dance', 'dance'); // music in the office
   if (wet()) moods.push('gaze', 'gaze'); // rain is worth watching
   if (findBuddy(a)) moods.push('highfive');
   if (agents.some(o => o !== a && o.level === a.level && o.info.project === a.info.project && FREE_ACTIONS.includes(o.action)))
@@ -1376,8 +1383,8 @@ function sync(list) {
 }
 
 const DEMO = [
-  { id: 'demo-a', name: 'Opus 5.5', project: 'Agent Room', colour: '#D97757' },
-  { id: 'demo-b', name: 'Sonnet 5.5', project: 'Website', colour: '#6A9BCC' },
+  { id: 'demo-a', name: 'Opus 5.6', project: 'Agent Room', colour: '#D97757' },
+  { id: 'demo-b', name: 'Sonnet 5.6', project: 'Website', colour: '#6A9BCC' },
   { id: 'demo-c', name: 'Haiku 5.5', project: 'Scripts', colour: '#7FA36B' },
   { id: 'demo-d', name: 'Fable 5.1', project: 'Docs', colour: '#B08AD9' },
   { id: 'demo-a1', parent: 'demo-a', name: 'Explore', project: 'Agent Room', colour: '#D97757', desc: 'Find the API routes' }
@@ -1485,6 +1492,8 @@ function fillPanel() {
   $('sPlant').value = cfg.plant;
   $('sClaudes').value = cfg.claudes;
   $('sSound').checked = cfg.sound;
+  $('sTv').value = 'https://youtu.be/' + cfg.tv;
+  $('sTvNote').textContent = 'Tap the screen above the shelf to play or stop.';
   $('sUpdates').checked = cfg.updates;
   $('sFps').value = String(cfg.fps);
   $('sRest').checked = cfg.rest;
@@ -1580,6 +1589,11 @@ function bindSettings() {
   on('sPlant', 'change', e => { cfg.plant = e.value; }); // only the look changes: the growth is the server's
   on('sClaudes', 'change', e => { cfg.claudes = e.value; });
   on('sSound', 'change', e => { cfg.sound = e.checked; soundOn(); });
+  on('sTv', 'change', e => {
+    const id = e.value.trim() ? videoId(e.value) : DEFAULTS.tv;
+    $('sTvNote').textContent = id ? 'Tap the screen above the shelf to play or stop.' : 'That is not a YouTube video link.';
+    if (id) { cfg.tv = id; e.value = 'https://youtu.be/' + id; syncTv(); }
+  });
   on('sUpdates', 'change', e => { cfg.updates = e.checked; });
   on('sFps', 'change', e => { cfg.fps = +e.value; });
   on('sRest', 'change', e => { cfg.rest = e.checked; });
@@ -1594,11 +1608,11 @@ function bindSettings() {
     const label = el('label', 'check');
     label.append(box, document.createTextNode(' ' + name));
     $('sShow').append(label);
-    on(box.id, 'change', e => { cfg['show_' + k] = e.checked; });
+    on(box.id, 'change', e => { cfg['show_' + k] = e.checked; syncTv(); });
   }
   $('sFind').addEventListener('click', findCity);
   $('sCity').addEventListener('keydown', e => { if (e.key === 'Enter') findCity(); });
-  $('sReset').addEventListener('click', () => { Object.assign(cfg, DEFAULTS); fillPanel(); fetchWeather(); applyScreen(); saveSettings(); });
+  $('sReset').addEventListener('click', () => { Object.assign(cfg, DEFAULTS); fillPanel(); fetchWeather(); applyScreen(); syncTv(); saveSettings(); });
   $('sClose').addEventListener('click', closeSettings);
   panel.addEventListener('pointerdown', e => { if (e.target === panel) closeSettings(); });
   addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
@@ -1621,6 +1635,76 @@ function applyScreen() {
 function pixelShift() {
   const [dx, dy] = cfg.shift ? SHIFTS[Math.floor(Date.now() / 1000 / SHIFT_SECS) % SHIFTS.length] : [0, 0];
   canvas.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : '';
+  placeTv();
+}
+
+// ---------- The office screen: a YouTube player on the wall above the shelf (Claude FM unless changed) ----------
+// Nothing is asked of YouTube until the screen is tapped, and stopping it takes the player away again.
+// On a big enough page the player sits in the wall screen itself; in a small window or side panel it
+// would be too small to use, so it docks under the room and the wall screen shows a little equaliser.
+
+const TV = { x: 229, y: 2, w: 60, h: 34 }; // the glass, in room pixels
+const TV_WALL_MIN = 200;                   // CSS pixels wide before the player moves onto the wall
+const tv = { on: false, id: '', wall: false, el: document.getElementById('tv') };
+
+function videoId(str) { // from any YouTube link (watch, live, share, embed, shorts), or a bare id
+  const s = str.trim();
+  if (/^[\w-]{11}$/.test(s)) return s;
+  const m = /^(?:https?:\/\/)?(?:[\w-]+\.)*(?:youtube(?:-nocookie)?\.com|youtu\.be)\/(?:.*[?&]v=|live\/|embed\/|shorts\/)?([\w-]{11})(?![\w-])/.exec(s);
+  return m ? m[1] : '';
+}
+
+function toggleTv() { tv.on = !tv.on; syncTv(); }
+
+function syncTv() {
+  if (!shown('tv')) tv.on = false;
+  const id = tv.on ? cfg.tv : '';
+  if (id !== tv.id) {
+    tv.id = id;
+    // the tap that turned it on lets the player start with sound
+    tv.el.src = id ? `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0` : 'about:blank';
+  }
+  resize();
+}
+
+function placeTv() {
+  const st = tv.el.style;
+  st.display = tv.on ? 'block' : 'none';
+  listEl.style.paddingRight = '';
+  if (!tv.on) return;
+  const r = canvas.getBoundingClientRect(), k = r.width / W;
+  tv.wall = TV.w * k >= TV_WALL_MIN;
+  let x = r.left + (TV.x + offsetX()) * k, y = r.top + TV.y * k, w = TV.w * k, h = TV.h * k;
+  if (!tv.wall) {
+    w = Math.min(innerWidth, 356); h = 200; // YouTube asks for at least 200 by 200
+    x = innerWidth - w; y = innerHeight - h;
+    if (listEl.style.display === 'block') { // beside the session list, or under it in a narrow panel
+      if (innerWidth >= w + 260) listEl.style.paddingRight = w + 14 + 'px';
+      else listEl.style.height = Math.max(0, parseFloat(listEl.style.height) - h) + 'px';
+    }
+  }
+  Object.assign(st, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+}
+
+function drawTv(t) {
+  const { x, y, w, h } = TV;
+  if (tv.on) glow(wallLight(), x + w / 2, y + h / 2, w / 2 + 12, h / 2 + 10, 0.4);
+  still(`tv ${tv.on} ${cfg.tv === DEFAULTS.tv}`, x - 1, y - 1, w + 2, h + 5, () => {
+    rect(C.navy, x - 1, y - 1, w + 2, h + 5);
+    rect(C.blue, x - 1, y - 1, w + 2, 1);
+    rect(C.night, x, y, w, h);
+    rect(tv.on ? C.green : C.amber, x + w - 4, y + h + 1, 2, 1); // the power light
+    if (tv.on) return;
+    for (let i = 0; i < 5; i++) rect(C.amber, x + 27 + i, y + 7 + i, 1, 9 - i * 2); // a play button
+    const title = cfg.tv === DEFAULTS.tv ? 'CLAUDE FM' : 'TAP TO PLAY';
+    text(C.blue, title, x + Math.round((w - title.length * 4 + 1) / 2), y + 22);
+  });
+  if (!tv.on || tv.wall) return;
+  for (let i = 0; i < 14; i++) { // the player is under the room: the wall screen keeps the beat
+    const n = 2 + Math.round((calm() ? 0.4 : hash(i * 7 + Math.floor(t * 6))) * 16);
+    rect(n > 13 ? C.amber : C.green, x + 3 + i * 4, y + 27 - n, 3, n);
+  }
+  text(C.white, 'ON AIR', x + 18, y + 29);
 }
 
 function toggleFull() {
@@ -1652,6 +1736,7 @@ addEventListener('keydown', e => {
   if (k === 'f') toggleFull();
   else if (k === 's') panel.classList.contains('open') ? closeSettings() : openSettings();
   else if (k === 'm') { cfg.sound = !cfg.sound; $('sSound').checked = cfg.sound; soundOn(); saveSettings(); }
+  else if (k === 't') { if (shown('tv')) toggleTv(); }
   else if (k === '[' || k === ']') {
     cfg.brightness = Math.min(100, Math.max(30, cfg.brightness + (k === ']' ? 10 : -10)));
     $('sBright').value = String(cfg.brightness);
@@ -3414,6 +3499,7 @@ function draw(t) {
   if (shown('calendar')) drawCalendar();
   if (shown('today')) drawStats();
   drawFestiveWall(t);
+  if (shown('tv')) drawTv(t);
   drawShelf(t);
   if (shown('touches')) drawTouches(t, sk);
   if (shown('plant')) drawPlant(t);
@@ -3532,6 +3618,7 @@ canvas.addEventListener('pointerdown', e => {
   else if (hit(PORTAL.x - PORTAL.rx, PORTAL.y - PORTAL.ry, PORTAL.x + PORTAL.rx, PORTAL.y + PORTAL.ry)) {
     if (world.portal.open > 0) world.portalFlare = 1; else world.portal.peek = 9; // asks the cat to open it
   }
+  else if (shown('tv') && hit(TV.x - 2, 0, TV.x + TV.w + 2, TV.y + TV.h + 4)) toggleTv();
   else if (shown('clock') && hit(138, 26, 188, 56)) { cfg.clock24 = !cfg.clock24; saveSettings(); }
   else if (shown('cup') && hit(CUP_X - 2, 110, CUP_X + 13, 128)) puffSteam(25, 12);
   else if (hit(278, 52, 300, 62)) { world.piParty = 0.6; openSettings(); } // the Pi runs the room: its settings
@@ -3552,7 +3639,7 @@ function resize() {
   const full = !!document.fullscreenElement || (innerWidth >= screen.width && innerHeight >= screen.height);
   const spare = full ? 0 : innerHeight - Math.floor(H * s);
   listEl.style.display = spare > 80 ? 'block' : 'none';
-  listEl.style.height = spare + 'px';
+  listEl.style.height = spare + 'px'; // placeTv (below, by way of pixelShift) may take part of it
   document.body.style.justifyContent = spare > 80 ? 'flex-start' : 'center';
   pixelShift();
 }
