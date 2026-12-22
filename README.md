@@ -133,6 +133,10 @@ https://github.com/devtint/CLAUDE-OFFICE
 
 What changed since the open-plan office:
 
+- The office only answers this computer's own address, and only its own stop command can stop it, so a
+  website open in your browser cannot read it or shut it down.
+- Task counts on the cards are right for long lists and after deleting tasks.
+- The Raspberry Pi blinks FIX when your office hooks are out of date; tap it for the prompt that updates them.
 - An office screen on the wall that plays Claude FM or your own YouTube link. It loads nothing until you tap it.
   The books on the shelf made way for it.
 - More exact hooks (run `install.py --hooks` again to get them): permission prompts show at once instead
@@ -218,7 +222,7 @@ working it out from the transcripts:
 They are a few small entries in `~/.claude/settings.json` (a backup is kept as
 `settings.json.office-backup`) that run `office-hook.py` only on those events; it writes one small
 file per session (and per helper) and costs no tokens. If you added the hooks before, run
-`install.py --hooks` again to pick up the new events. `install.py --uninstall-hooks` removes them and leaves your other
+`install.py --hooks` again to pick up the new events (the Raspberry Pi blinks FIX when that is needed). `install.py --uninstall-hooks` removes them and leaves your other
 settings as they were.
 
 The hooks run in the background where Claude Code allows it, and never on every tool call. Nothing tells
@@ -362,6 +366,15 @@ screen under Show in the room if you never want it.
 The server also asks GitHub once a day whether a newer version exists, sending only the commit id
 this copy is on, and keeps the answer in `~/.claude/office-update.json`. Turn that off with "Check
 for updates" in the settings.
+
+It only answers requests for `127.0.0.1` or `localhost`, and stopping it takes a header that a website
+cannot send.
+
+The tests need nothing but Python and never touch your own `~/.claude`:
+
+```bash
+python3 -m unittest discover tests
+```
 
 If something goes wrong, the last error is kept in `office-error.log` next to the scripts.
 

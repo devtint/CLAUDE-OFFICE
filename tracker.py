@@ -101,6 +101,7 @@ TEST_RE = re.compile(r'\b(pytest|py\.test|unittest|tox|nox|jest|vitest|mocha|rsp
                      r'(npm|pnpm|yarn|bun)( run)? test|go test|cargo test|dotnet test|mvn test|gradle\w* test|'
                      r'swift test|mix test|deno test)\b')
 COMMIT_RE = re.compile(r'\bgit\b[^|;&\n]*\bcommit\b')
+TASK_RE = re.compile(r'Task #(\w+) created')  # the result of TaskCreate names the new task
 PUSH_RE = re.compile(r'\bgit\b[^|;&\n]*\bpush\b')
 # the office hooks (install.py --hooks) leave one small file per session here
 HOOKS_DIR = os.path.join(HOME, '.claude', 'office-hooks')
@@ -373,7 +374,8 @@ class Session:
         self.switched = 0     # when the PostModelSwitch hook last changed the model
         self.recent = deque(maxlen=14)  # (time, tool name, target)
         self.fake = None      # demo mode: a made-up (state, tool)
-        self.todos = []       # the task list, from TodoWrite or the task tools: {'text', 'status'}
+        self.todos = []       # the task list, from TodoWrite or the task tools: {'id', 'text', 'status'}
+        self.new_tasks = {}   # TaskCreate call id -> its task, until the result says its number
         self.todo_time = 0
         self.pending = {}     # tool call id -> 'test', 'commit' or 'push', until its result arrives
         self.events = []      # (time, kind) for today's numbers: done, commit, push, pass, fail
@@ -478,16 +480,21 @@ class Session:
     def notice(self, name, inp, tid, ts):
         """Remembers what the office shows: the task list, edits, tests, commits, background jobs."""
         if name == 'TodoWrite' and isinstance(inp.get('todos'), list):
-            self.todos = [{'text': str(t.get('content') or t.get('activeForm') or ''), 'status': str(t.get('status') or '')}
-                          for t in inp['todos'] if isinstance(t, dict)][:12]
+            self.todos = [{'id': '', 'text': str(t.get('content') or t.get('activeForm') or ''), 'status': str(t.get('status') or '')}
+                          for t in inp['todos'] if isinstance(t, dict)]
             self.todo_time = ts
         elif name == 'TaskCreate':
-            self.todos = (self.todos + [{'text': str(inp.get('subject') or inp.get('description') or ''), 'status': 'pending'}])[-12:]
+            task = {'id': '', 'text': str(inp.get('subject') or inp.get('description') or ''), 'status': 'pending'}
+            self.todos.append(task)
+            self.new_tasks[tid] = task
             self.todo_time = ts
-        elif name == 'TaskUpdate' and str(inp.get('taskId', '')).isdigit():
-            i = int(inp['taskId']) - 1
-            if 0 <= i < len(self.todos) and inp.get('status'):
-                self.todos[i]['status'] = str(inp['status'])
+        elif name == 'TaskUpdate' and inp.get('taskId') and inp.get('status'):
+            task = next((t for t in self.todos if t['id'] == str(inp['taskId'])), None)
+            if task:
+                if inp['status'] == 'deleted':
+                    self.todos.remove(task)
+                else:
+                    task['status'] = str(inp['status'])
                 self.todo_time = ts
         elif name in ('Edit', 'Write', 'MultiEdit', 'NotebookEdit'):
             edits = inp.get('edits') if isinstance(inp.get('edits'), list) else [inp]
@@ -509,6 +516,15 @@ class Session:
         """A tool result: counts error streaks and finishes tests, commits and pushes."""
         err = bool(x.get('is_error'))
         self.streak = self.streak + 1 if err else 0
+        task = self.new_tasks.pop(x.get('tool_use_id'), None)
+        if task:
+            number = TASK_RE.search(str(x.get('content')))
+            if err:
+                self.todos = [t for t in self.todos if t is not task]
+            elif number:
+                if any(t['id'] == number.group(1) for t in self.todos):  # numbering began again: a new list
+                    self.todos = [t for t in self.todos if not t['id']]
+                task['id'] = number.group(1)
         kind = self.pending.pop(x.get('tool_use_id'), '')
         if kind == 'test':
             self.test, self.test_time = ('fail' if err else 'pass'), ts

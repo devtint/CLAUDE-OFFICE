@@ -8,6 +8,7 @@
 import json
 import os
 import plistlib
+import re
 import shutil
 import stat
 import subprocess
@@ -147,6 +148,29 @@ def hook_entry(event):
 
 def is_ours(entry):
     return any('office-hook.py' in f"{h.get('command', '')} {h.get('args', '')}" for h in entry.get('hooks', []))
+
+
+def hooks_state():
+    """'off' without the office hooks, 'ok', or 'old': some are missing, they are written the old way,
+    or they point at an office folder that is gone. Running --hooks again fixes 'old'."""
+    try:
+        with open(SETTINGS, encoding='utf-8') as fh:
+            hooks = json.load(fh).get('hooks') or {}
+        ours = {event: [h for e in entries if is_ours(e) for h in e['hooks']] for event, entries in hooks.items()}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return 'off'
+    if not any(ours.values()):
+        return 'off'
+    for event in HOOK_EVENTS:
+        want = hook_entry(event)
+        for h in ours.get(event) or [{}]:
+            # compared by shape, not by path: another Python or another copy of the office is fine
+            if h.keys() != want.keys() or h.get('async') != want.get('async'):
+                return 'old'
+            script = h['args'][0] if h.get('args') else (re.findall(r'"([^"]*office-hook\.py)"', h['command']) or [''])[0]
+            if not os.path.exists(script):
+                return 'old'
+    return 'ok'
 
 
 def set_hooks(add):

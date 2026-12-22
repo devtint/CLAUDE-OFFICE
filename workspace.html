@@ -61,6 +61,7 @@
   <div class="box" role="dialog" aria-label="Settings">
     <div class="head"><span>SETTINGS</span><button id="sClose" aria-label="Close">X</button></div>
     <div id="sUpdate" class="update"></div>
+    <div id="sHooks" class="update"></div>
     <h3>CLOCK</h3>
     <label>Time zone <select id="sTz"></select></label>
     <label>Label <input type="text" id="sLabel" maxlength="4"></label>
@@ -478,7 +479,7 @@ const clouds = [
 ];
 const runLines = makeLines(42, 64, 40, 0.15);
 
-const world = { update: null, plant: null, portal: { open: 0, go: false, wait: 0, idle: 0, peek: 0 }, piParty: 0, tapped: false, portalFlare: 0, sessions: 0, ready: true, today: null, mailFlag: 0 };
+const world = { update: null, hooks: 'off', plant: null, portal: { open: 0, go: false, wait: 0, idle: 0, peek: 0 }, piParty: 0, tapped: false, portalFlare: 0, sessions: 0, ready: true, today: null, mailFlag: 0 };
 const steam = [];
 const pops = [];
 const drops = [];
@@ -1389,7 +1390,6 @@ const DEMO = [
   { id: 'demo-a1', parent: 'demo-a', name: 'Explore', project: 'Agent Room', colour: '#D97757', desc: 'Find the API routes' }
 ];
 const DEMO_TOOLS = ['Edit', 'Edit', 'Write', 'Bash', 'Bash', 'Read', 'Grep', 'WebSearch', 'TodoWrite', 'mcp__gmail__send', 'mcp__calendar__create_event'];
-const DEMO_TODOS = ['Read the tracker', 'Add the window views', 'Hook up alerts', 'Write the tests', 'Update the docs'];
 const DEMO_WORDS = { working: 'Working', thinking: 'Thinking', waiting: 'May need you', error: 'Fixing an error', done: 'Done', off: 'Idle' };
 
 // Made-up sessions that change every 10 seconds, and sometimes come and go
@@ -1402,8 +1402,7 @@ function demoState() {
     const now = Date.now() / 1000;
     return Object.assign({ parent: '', state, tool, word: DEMO_WORDS[state], step: tool ? tool + ': src/app.js' : '',
       turn: state === 'working' ? '1m 20s' : '', context: i === 1 ? '176k tokens' : '68k tokens', steps: 40 + i * 7, rate: 5 + i,
-      todos: i === 0 ? DEMO_TODOS.map((text, n) => ({ text, status: n < k % 5 ? 'completed' : n === k % 5 ? 'in_progress' : 'pending' })) : [],
-      todo_age: 5, edit: { file: 'app.js', added: 12 + (k % 7), removed: k % 4 },
+      tasks: i === 0 ? [k % 5, 5] : [0, 0], edit: { file: 'app.js', added: 12 + (k % 7), removed: k % 4 },
       test: i === 0 ? (k % 2 ? 'pass' : 'fail') : '', test_age: now % 10,
       pushes: i === 0 ? Math.floor(now / 30) : 0, background: i === 2 ? 1 : 0, streak: state === 'error' ? 3 : 0 }, s);
   });
@@ -1419,6 +1418,7 @@ async function poll() {
     world.today = d.today || null;
     world.plant = d.plant || null;
     world.update = d.update || null;
+    world.hooks = d.hooks || 'off';
     sync(d.claudes || []);
   } catch (e) {
     // server stopped: the desktop app window (opened with ?app) closes itself; elsewhere keep the last picture
@@ -1505,6 +1505,7 @@ function fillPanel() {
   $('sFull').parentNode.style.display = document.fullscreenEnabled ? '' : 'none';
   $('sFull').textContent = document.fullscreenElement ? 'LEAVE FULL SCREEN' : 'FULL SCREEN';
   showUpdate();
+  showHooks();
   for (const [k] of SHOW) $('sShow_' + k).checked = shown(k);
   $('sResults').replaceChildren();
   $('sNote').textContent = params.has('noweather') ? '?noweather is on' : '';
@@ -1520,15 +1521,32 @@ function openSettings() {
 const UPDATE_PROMPT = 'Please update my Claude Office skill to the newest version from https://github.com/devtint/CLAUDE-OFFICE '
   + '(follow the "Update from an older version" steps in its README).';
 
+// The office hooks in Claude Code's settings are from an older version (or their folder has moved)
+const HOOKS_PROMPT = 'Please update my Claude Office hooks: in my Claude Office folder (usually ~/.claude/skills/claude-office) '
+  + 'run "install.py --hooks" with Python, then tell me to start a new Claude Code session.';
+
+function copyButton(label, prompt) {
+  const copy = el('button', '', label);
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(prompt); copy.textContent = 'COPIED, PASTE IT INTO CLAUDE CODE'; }
+    catch (e) { copy.textContent = 'COULD NOT COPY'; }
+  };
+  return copy;
+}
+
+function showHooks() {
+  const box = $('sHooks'), old = world.hooks === 'old';
+  box.classList.toggle('on', old);
+  if (old) box.replaceChildren(document.createTextNode('THE OFFICE HOOKS ARE OUT OF DATE'),
+    el('div', '', 'Install them again so the office sees everything Claude Code reports.'),
+    copyButton('COPY THE HOOKS PROMPT', HOOKS_PROMPT));
+}
+
 function showUpdate() {
   const u = world.update, box = $('sUpdate');
   box.classList.toggle('on', !!u);
   if (!u) return;
-  const copy = el('button', '', 'COPY THE UPDATE PROMPT');
-  copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(UPDATE_PROMPT); copy.textContent = 'COPIED, PASTE IT INTO CLAUDE CODE'; }
-    catch (e) { copy.textContent = 'COULD NOT COPY'; }
-  };
+  const copy = copyButton('COPY THE UPDATE PROMPT', UPDATE_PROMPT);
   box.replaceChildren(document.createTextNode(`NEW VERSION: ${u.behind} change${u.behind > 1 ? 's' : ''}`),
     el('div', '', u.latest ? 'Latest: ' + u.latest : ''), copy);
 }
@@ -2784,9 +2802,10 @@ function drawRaspberryPi(x, y, t) {
   gear.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === '#') dot(g, x + 1 + i / 2, y - 3.5 + j / 2); }));
   rect(C.white, x + 5, y - 3, 3, 2);
   rect(C.navy, x + 18, y - 5, 1, 2);
-  if (world.update && Math.sin(t * 4) > -0.2) { // a newer version is out: tap the Pi
+  const badge = world.update ? 'NEW' : world.hooks === 'old' ? 'FIX' : ''; // a newer version, or old hooks: tap the Pi
+  if (badge && Math.sin(t * 4) > -0.2) {
     rect(C.amber, x + 2, y - 16, 15, 7);
-    text(C.night, 'NEW', x + 4, y - 15);
+    text(C.night, badge, x + 4, y - 15);
     px(C.amber, x + 9, y - 9); px(C.amber, x + 9, y - 8);
   }
   const party = world.piParty > 0;
@@ -3569,9 +3588,8 @@ function showCard(a, e) {
     el('div', 'name', (c.name || 'Claude') + (c.project ? ' . ' + c.project : '')),
     el('div', 'state', c.word || c.state || ''));
   if (c.step || c.desc) card.append(el('div', 'step', c.step || c.desc));
-  const done = (c.todos || []).filter(i => i.status === 'completed').length;
   const facts = [c.turn && 'Turn ' + c.turn, c.steps && c.steps + ' steps', c.context && 'Context ' + c.context,
-    c.todos && c.todos.length && 'Tasks ' + done + '/' + c.todos.length, c.test && 'Tests ' + (c.test === 'pass' ? 'passing' : 'failing'),
+    c.tasks && c.tasks[1] && 'Tasks ' + c.tasks.join('/'), c.test && 'Tests ' + (c.test === 'pass' ? 'passing' : 'failing'),
     c.commits && c.commits + ' commits', c.pushes && c.pushes + ' pushed'].filter(Boolean);
   if (facts.length) card.append(el('div', 'step', facts.join('  |  ')));
   card.style.display = 'block';

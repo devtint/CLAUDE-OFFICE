@@ -56,7 +56,9 @@ def start_server():
 
 def stop_server():
     try:
-        urllib.request.urlopen(f'http://127.0.0.1:{PORT}/quit', timeout=2)
+        # the header shows it is not a website asking (see claude-office.py)
+        urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{PORT}/quit',
+                                                      headers={'X-Claude-Office': 'stop'}), timeout=2)
     except OSError:
         pass
 
