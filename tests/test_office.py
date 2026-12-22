@@ -2,6 +2,7 @@
 #   python3 -m unittest discover tests
 # They use a made-up home folder, so your own ~/.claude is never read or changed.
 import contextlib
+import datetime
 import importlib.util
 import io
 import json
@@ -436,6 +437,44 @@ class JournalTest(Base):
         self.assertEqual(r['days'][-4], {'date': self.today, 'minutes': 15})
         self.assertFalse(j.scan())  # nothing new
 
+    def test_a_week(self):
+        """A Monday to Sunday in the past, with the same work on two days and once in the week before."""
+        monday = datetime.date.today() - datetime.timedelta(days=datetime.date.today().weekday() + 7)
+        for back in (0, 3, -2):
+            day = monday + datetime.timedelta(days=back)
+            self.noon = time.mktime(day.timetuple()[:3] + (12, 0, 0, 0, 0, -1))
+            self.work()
+        j = journal.Journal()
+        j.scan()
+        for day in (0, 4, 6):  # any of its days gives the same week
+            r = j.report((monday + datetime.timedelta(days=day)).isoformat(), week=True)
+            self.assertEqual((r['minutes'], r['done'], r['commit'], r['added'], r['hours'][12]), (30, 2, 2, 4, 30))
+            self.assertEqual([d['minutes'] for d in r['week']], [15, 0, 0, 15, 0, 0, 0])
+            self.assertEqual((r['before']['minutes'], r['before']['done']), (15, 1))
+            self.assertEqual((len(r['projects']), r['projects'][0]['minutes'], r['models'][0]['minutes']), (1, 30, 20))  # the model wrote in two blocks a day
+        self.assertEqual(r['commit_list'][0]['date'], (monday + datetime.timedelta(days=3)).isoformat())
+        self.assertNotIn('week', j.report())
+
+    def test_this_week_against_the_same_moment(self):
+        """Last week only counts up to the same day and time, or a Tuesday would always look lazy."""
+        noon = time.mktime(datetime.date(2026, 12, 16).timetuple()[:3] + (12, 0, 0, 0, 0, -1))  # Wednesday
+        for days, minute in ((-7, 0), (-7, 60), (-6, 0), (-8, 60)):
+            self.noon = time.mktime(datetime.date(2026, 12, 16 + days).timetuple()[:3] + (12, 0, 0, 0, 0, -1))
+            self.write(minute, 'assistant', 'Done', message={'stop_reason': 'end_turn'})
+        j = journal.Journal()
+        with mock.patch.object(journal, 'FIRST_DAYS', 99999):
+            j.scan()
+        real, moment = time.localtime, noon + 600  # ten past twelve
+
+        class Today(datetime.date):
+            @classmethod
+            def today(cls):
+                return cls(2026, 12, 16)
+        with mock.patch.object(journal.datetime, 'date', Today), \
+                mock.patch.object(journal.time, 'localtime', lambda t=None: real(moment if t is None else t)):
+            r = j.report(week=True)
+        self.assertEqual((r['before']['done'], r['before']['minutes']), (2, 10))  # Tuesday 13:00 and Wednesday 12:00
+
     def test_restart_and_more(self):
         self.work()
         j = journal.Journal()
@@ -608,7 +647,7 @@ class Server(Base):
         self.assertFalse(new())
 
     def test_journal(self):
-        for path in ('/journal', '/journal?day=2020-01-01', '/journal?day=2020-99-99', '/journal?day=../x'):
+        for path in ('/journal', '/journal?day=2020-01-01', '/journal?week', '/journal?day=2020-01-01&week', '/journal?day=2020-99-99', '/journal?day=../x'):
             status, body = self.ask(path)
             self.assertEqual((status, len(json.loads(body)['days'])), (200, journal.GRID_DAYS), path)
         self.assertEqual(self.ask('/journal', Host='evil.example')[0], 403)

@@ -91,6 +91,10 @@ Tap the Today board, or press `J`. For each day it shows:
 - **Models**, and the **commits** with their messages.
 - **Twelve weeks** at a glance. Tap a day to open it.
 
+**WEEK** shows the same for a whole week, Monday to Sunday, with a bar for each day. The "was" numbers are from the
+week before. While a week is still going, they only count last week up to the same day and time, so the comparison
+is fair.
+
 The first time, it reads the transcripts of the last 30 days, which can take a moment. Claude Code deletes old
 transcripts, so the office keeps the days it has seen, for a year, in `~/.claude/office-journal.json`. That file
 has your project names and the first line of your commit messages in it. It stays on this computer; delete it
@@ -98,7 +102,8 @@ has your project names and the first line of your commit messages in it. It stay
 
 ## Postcards
 
-Press `P`, or SAVE A POSTCARD in the journal, for a picture of the room with today's numbers under it. It is
+Press `P` for a picture of the room with today's numbers under it. SAVE A POSTCARD in the journal does the same, and
+with WEEK chosen it has the numbers of that week and a little bar for each day. It is
 saved with your downloads and never sent anywhere. Project names, file names and session names are left out,
 whatever the settings say.
 
