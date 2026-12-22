@@ -1,0 +1,135 @@
+{
+  "description": "Tells the Claude Office what each session is doing. Python is python3 or python depending on the computer: the one that is missing does nothing, and a second run finds nothing left to read.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; python \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; python \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; exit 0"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; python \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; python \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; python \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; python \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; python \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; exit 0"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; python \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; python \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostModelSwitch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; python \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; python \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; python \"${CLAUDE_PLUGIN_ROOT}/office-hook.py\"; exit 0",
+            "async": true
+          }
+        ]
+      }
+    ]
+  }
+}

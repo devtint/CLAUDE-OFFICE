@@ -42,13 +42,13 @@ The launcher starts the server in the background and returns at once. Use the co
 Windows (PowerShell):
 
 ```powershell
-Start-Process pythonw -ArgumentList ('"' + "$env:USERPROFILE\.claude\skills\claude-office\open-office.pyw" + '"'), '--server'
+Start-Process pythonw -ArgumentList ('"' + "${CLAUDE_SKILL_DIR}\open-office.pyw" + '"'), '--server'
 ```
 
 macOS or Linux (Bash):
 
 ```bash
-python3 ~/.claude/skills/claude-office/open-office.pyw --server
+python3 "${CLAUDE_SKILL_DIR}/open-office.pyw" --server
 ```
 
 Then open `http://127.0.0.1:7788` with the built-in browser's `preview_start` tool (`url` only, no
@@ -69,11 +69,12 @@ scripts or explain how they work unless the user asks.
 
 ## Desktop shortcuts
 
-`python install.py` in this folder (`python3` on macOS) makes two desktop shortcuts: `Claude Office`
+`python "${CLAUDE_SKILL_DIR}/install.py"` (`python3` on macOS and Linux) makes two desktop shortcuts: `Claude Office`
 starts the server if needed and opens the office in a small browser app window (Edge, Chrome, Brave
 or Chromium), and `Claude Office Off` stops it. They are `.lnk` files on Windows, `.app` bundles on
 macOS and `.desktop` files on Linux. Run it again if the shortcuts are lost or this folder moves;
-`--uninstall` removes them. Office windows opened by the launcher (URL with `?app`) close themselves
+`--uninstall` removes them. If the office is a Claude Code plugin, an update moves it to a new
+folder: make the shortcuts again after one. Office windows opened by the launcher (URL with `?app`) close themselves
 when the server stops; the side panel keeps its last picture.
 
 ## Files
@@ -82,7 +83,7 @@ when the server stops; the side panel keeps its last picture.
   reads and saves the settings.
 - `tracker.py`: reads the transcripts (taken from the Claude Pet box so this skill stands alone).
 - `office-hook.py`: the optional Claude Code hook; `python install.py --hooks` adds it, `--uninstall-hooks`
-  removes it. With it, sessions arriving and leaving, permission prompts, finished or interrupted turns,
+  removes it. Installed as a plugin, the office brings its hooks in `hooks/hooks.json`, so there is nothing to add. With it, sessions arriving and leaving, permission prompts, finished or interrupted turns,
   compacting, model switches, API errors and helpers finishing show in the room at once.
 - `open-office.pyw`: the launcher the shortcuts and the commands above use.
 - `install.py`: makes or removes the desktop shortcuts. Icons are in `icons/`.

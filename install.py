@@ -173,8 +173,16 @@ def hooks_state():
     return 'ok'
 
 
+def is_plugin():
+    """This copy was installed by Claude Code as a plugin: it lives in Claude Code's plugin folder."""
+    return '/plugins/cache/' in HERE.replace('\\', '/')
+
+
 def set_hooks(add):
     """Adds or removes the office hooks in ~/.claude/settings.json, keeping everything else as it is."""
+    if add and is_plugin():
+        print('nothing to do: the plugin already brings the hooks')
+        return
     settings = {}
     if os.path.exists(SETTINGS):
         try:
@@ -226,6 +234,8 @@ def main():
         linux(folder, remove)
     if remove:  # the small browser profile the full screen shortcut uses, if it was ever made
         shutil.rmtree(os.path.join(os.path.expanduser('~'), '.claude', 'office-browser'), ignore_errors=True)
+    if is_plugin() and not remove:
+        print('note: a plugin update moves the office to a new folder, so make the shortcuts again after one')
     print('removed the shortcuts' if remove else 'done: double-click "Claude Office" on the desktop')
 
 

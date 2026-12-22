@@ -1,0 +1,26 @@
+{
+  "name": "devtint",
+  "description": "devtint's Claude Code plugins",
+  "owner": {
+    "name": "devtint",
+    "url": "https://github.com/devtint"
+  },
+  "plugins": [
+    {
+      "name": "pixel-office",
+      "displayName": "Claude Office",
+      "source": "./",
+      "description": "A pixel room where every active Claude Code session is a little Claude agent. Costs no tokens.",
+      "homepage": "https://github.com/devtint/CLAUDE-OFFICE",
+      "repository": "https://github.com/devtint/CLAUDE-OFFICE",
+      "license": "MIT",
+      "keywords": [
+        "sessions",
+        "dashboard",
+        "pixel-art",
+        "hooks",
+        "fun"
+      ]
+    }
+  ]
+}

@@ -636,7 +636,7 @@ class Session:
                 # with the hooks installed a permission prompt is reported exactly, so a long step is just work;
                 # a helper's long step is work too (a prompt it raises shows up on its main session)
                 guess = (age > WAIT_SECS and not busy_helper and not self.helper
-                         and not os.path.exists(HOOKS_MARKER))
+                         and not self.hook and not os.path.exists(HOOKS_MARKER))  # the plugin has no marker
                 return ('waiting' if guess else 'working'), name
             if msg.get('stop_reason') == 'end_turn':
                 return 'done', ''
