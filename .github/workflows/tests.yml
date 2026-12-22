@@ -1,0 +1,50 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ['3.13']
+        include:
+          - { os: ubuntu-22.04, python: '3.8' }
+          - { os: windows-latest, python: '3.8' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -v tests
+      - name: Start and stop with the launcher
+        shell: bash
+        run: |
+          python open-office.pyw --server
+          curl --fail --silent --retry 10 --retry-connrefused http://127.0.0.1:7788/state
+          python open-office.pyw --stop
+          sleep 2
+          if curl --silent http://127.0.0.1:7788/state; then echo "still running"; exit 1; fi
+
+  room:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: node tests/room.js

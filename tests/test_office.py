@@ -25,6 +25,7 @@ os.environ['HOME'] = os.environ['USERPROFILE'] = HOME  # before the imports: the
 sys.dont_write_bytecode = True
 sys.path.insert(0, ROOT)
 import install  # noqa: E402
+import journal  # noqa: E402
 import tracker  # noqa: E402
 
 spec = importlib.util.spec_from_file_location('claude_office', os.path.join(ROOT, 'claude-office.py'))
@@ -333,6 +334,18 @@ class Plugin(Base):
                                input=json.dumps({'session_id': 's1', 'hook_event_name': 'Stop'}))
             self.assertEqual((r.returncode, r.stdout, os.path.exists(note)), (0, '', bool(names)), names)
 
+    @unittest.skipUnless(os.name == 'nt', 'for the shells of Windows')
+    def test_command_on_windows(self):
+        """Claude Code uses Git Bash there, or PowerShell without it."""
+        command = self.load('hooks', 'hooks.json')['hooks']['Stop'][0]['hooks'][0]['command']
+        command = command.replace('${CLAUDE_PLUGIN_ROOT}', ROOT.replace(os.sep, '/'))
+        bash = os.path.join(os.environ.get('ProgramFiles', ''), 'Git', 'bin', 'bash.exe')
+        for name, shell in (('bash', [bash, '-c']), ('powershell', ['powershell', '-NoProfile', '-Command'])):
+            r = subprocess.run(shell + [command], capture_output=True, text=True,
+                               input=json.dumps({'session_id': name, 'hook_event_name': 'Stop'}))
+            note = os.path.join(tracker.HOOKS_DIR, name + '.json')
+            self.assertEqual((r.returncode, os.path.exists(note)), (0, True), name + ': ' + r.stdout + r.stderr)
+
     def test_plugin_copy(self):
         self.assertFalse(install.is_plugin())
         here = '/home/me/.claude/plugins/cache/devtint/pixel-office/0123456789ab'
@@ -358,11 +371,187 @@ class Plugin(Base):
         self.assertEqual(self.state(), 'working')
 
 
+class Commands(unittest.TestCase):
+    def test_kinds(self):
+        for cmd, kinds in {
+            'git commit -m "x" && git push': ['commit', 'push'],
+            'npm test && git commit -am x': ['test', 'commit'],
+            'git -C "/a b" -c user.name="A B" commit -m x': ['commit'],
+            'git --no-pager push origin main': ['push'],
+            'git log --grep commit': [], 'git commit-graph write': [], 'git show push': [], 'echo merge commit': [],
+        }.items():
+            self.assertEqual(tracker.command_kinds(cmd), kinds, cmd)
+        self.assertEqual(tracker.outcomes(['test', 'commit'], True), ['fail'])
+        self.assertEqual(tracker.outcomes(['commit', 'push'], True), [])
+        self.assertEqual(tracker.outcomes(['test', 'commit', 'push'], False), ['pass', 'commit', 'push'])
+
+    def test_commit_text(self):
+        for cmd, out, text in [
+            ('git commit -m "a"', '[main 1a2b3c4] Fix the login\n 1 file changed', 'Fix the login'),
+            ('git commit', '[main (root-commit) 1a2b3c4] First', 'First'),
+            ('git commit -qam "Quiet one"', '', 'Quiet one'), ("git commit -q -m 'Single'", '', 'Single'),
+            ('git commit -qm t', '', 't'), ('git commit -q --message="Long"', '', 'Long'),
+            ('git commit -q -m "$(cat <<\'EOF\'\nThe subject\n\nThe body\nEOF\n)"', '', 'The subject'),
+            ('git commit --amend --no-edit -q', '', ''),
+        ]:
+            self.assertEqual(journal.commit_text(cmd, out), text, cmd)
+
+
+class JournalTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.noon = time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1)) - 3 * 86400  # three days ago
+        self.today = time.strftime('%Y-%m-%d', time.localtime(self.noon))
+
+    def write(self, minute, kind, content, path=None, **more):
+        message = dict(more.pop('message', {}), content=content)
+        at = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(self.noon + minute * 60))
+        with open(path or self.path, 'a', encoding='utf-8') as fh:
+            fh.write(json.dumps(dict(more, type=kind, timestamp=at, message=message)) + '\n')
+
+    def work(self, path=None):
+        self.write(0, 'user', 'Fix it', path)
+        self.write(1, 'assistant', [{'type': 'tool_use', 'id': 'c1', 'name': 'Bash', 'input': {'command': 'npm test && git commit -m "Fix it" && git push'}}],
+                   path, message={'model': 'claude-opus-5-6'})
+        self.write(2, 'user', [{'type': 'tool_result', 'tool_use_id': 'c1', 'content': '[main 1a2b3c4] Fix it'}], path)
+        self.write(7, 'user', [{'type': 'tool_result', 'tool_use_id': 'e1', 'content': 'ok'}], path,
+                   toolUseResult={'structuredPatch': [{'lines': [' a', '+b', '+c', '-d']}]})
+        self.write(12, 'assistant', 'Done', path, message={'stop_reason': 'end_turn', 'model': 'claude-opus-5-6'})
+
+    def numbers(self, j):
+        r = j.report(self.today)
+        return [r[k] for k in ('minutes', 'done', 'commit', 'push', 'pass', 'fail', 'added', 'removed')]
+
+    WORK = [15, 1, 1, 1, 1, 0, 2, 1]
+
+    def test_a_day(self):
+        self.work()
+        j = journal.Journal()
+        self.assertTrue(j.scan())
+        self.assertEqual(self.numbers(j), self.WORK)
+        r = j.report(self.today)
+        self.assertEqual((r['hours'][12], sum(r['hours'])), (15, 15))
+        self.assertEqual([c['text'] for c in r['commit_list']], ['Fix it'])
+        self.assertEqual(r['models'][0]['name'], 'Opus 5.6')
+        self.assertEqual(r['days'][-4], {'date': self.today, 'minutes': 15})
+        self.assertFalse(j.scan())  # nothing new
+
+    def test_restart_and_more(self):
+        self.work()
+        j = journal.Journal()
+        j.scan()
+        j.save()
+        j = journal.Journal()
+        self.assertFalse(j.scan())  # remembered how far it was
+        self.write(60, 'assistant', 'More', message={'stop_reason': 'end_turn'})
+        with open(self.path, 'a', encoding='utf-8') as fh:
+            fh.write('{"type":"assistant"')  # half a line, still being written
+        self.assertTrue(j.scan())
+        self.assertEqual(self.numbers(j)[:2], [20, 2])
+
+    def test_result_after_restart(self):
+        self.write(0, 'assistant', [{'type': 'tool_use', 'id': 'c1', 'name': 'Bash', 'input': {'command': 'git commit -qm Late'}}])
+        j = journal.Journal()
+        j.scan()
+        j.save()
+        self.write(1, 'user', [{'type': 'tool_result', 'tool_use_id': 'c1', 'content': ''}])
+        j = journal.Journal()
+        j.scan()
+        self.assertEqual(j.report(self.today)['commit_list'][0]['text'], 'Late')
+
+    def test_copies_count_once(self):
+        self.work()
+        self.work(os.path.join(os.path.dirname(self.path), 'fork.jsonl'))
+        j = journal.Journal()
+        j.scan()
+        self.assertEqual(self.numbers(j), self.WORK)
+
+    def test_deleted_transcripts_stay(self):
+        self.work()
+        j = journal.Journal()
+        j.scan()
+        os.remove(self.path)
+        self.assertTrue(j.scan())
+        self.assertEqual(self.numbers(j), self.WORK)
+        self.work()  # and back again
+        j.scan()
+        self.assertEqual(self.numbers(j), self.WORK)
+        j.save()
+        self.assertEqual(self.numbers(journal.Journal()), self.WORK)
+
+    def test_missing_folder_forgets_nothing(self):
+        self.work()
+        j = journal.Journal()
+        j.scan()
+        shutil.rmtree(tracker.PROJECTS)
+        self.assertFalse(j.scan())
+        self.assertEqual(self.numbers(j), self.WORK)
+
+    def test_helpers(self):
+        folder = os.path.join(self.path[:-len('.jsonl')], 'subagents')
+        os.makedirs(folder)
+        self.work(os.path.join(folder, 'agent-1.jsonl'))
+        j = journal.Journal()
+        j.scan()
+        self.assertEqual(self.numbers(j), [15, 0, 1, 1, 1, 0, 2, 1])  # work, but no turn of its own
+
+    def test_damaged_file(self):
+        os.makedirs(os.path.dirname(journal.JOURNAL_FILE), exist_ok=True)
+        for text in ('{', '[]', '{"files": {"a": 1}, "days": {}}', '{"files": {}, "days": {"2026-01-01": {"p": 3}}}'):
+            with open(journal.JOURNAL_FILE, 'w', encoding='utf-8') as fh:
+                fh.write(text)
+            self.assertEqual(journal.Journal().report('nonsense')['done'], 0, text)
+            self.assertTrue(os.path.exists(journal.JOURNAL_FILE + '.damaged'))
+
+    def test_streak(self):
+        for back in (1, 2, 4):
+            self.noon = time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1)) - back * 86400
+            self.write(0, 'user', 'Hello')
+        j = journal.Journal()
+        j.scan()
+        self.assertEqual(j.report()['streak'], 2)  # today has not started yet
+
+
+class Autostart(Base):
+    def start(self, how, port_open=False):
+        """Runs the SessionStart hook in this process and returns the command it started, if any."""
+        spec = importlib.util.spec_from_file_location('office_hook', os.path.join(ROOT, 'office-hook.py'))
+        hook = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hook)
+        tracker.save_settings({'autostart': how})
+        note = io.StringIO(json.dumps({'session_id': 's1', 'hook_event_name': 'SessionStart', 'source': 'startup'}))
+        with mock.patch.object(sys, 'stdin', note), mock.patch('subprocess.Popen') as popen, \
+                mock.patch('socket.socket.connect_ex', return_value=0 if port_open else 111):
+            hook.main()
+        return popen.call_args[0][0] if popen.called else None
+
+    def test_autostart(self):
+        self.assertIsNone(self.start('off'))
+        self.assertIsNone(self.start('window', port_open=True))  # running already
+        self.assertEqual(self.start('server')[1:], [os.path.join(ROOT, 'open-office.pyw'), '--server'])
+        self.assertEqual(self.start('window')[1:], [os.path.join(ROOT, 'open-office.pyw')])
+
+
+class Resume(Base):
+    def test_command(self):
+        with open(self.path, 'a', encoding='utf-8') as fh:
+            fh.write(json.dumps({'type': 'user', 'cwd': "/code/it's $HOME", 'message': {'content': 'Hi'}}) + '\n')
+        s = tracker.Session(self.path)
+        s.update()
+        with mock.patch.object(tracker.os, 'name', 'nt'):
+            self.assertEqual(s.resume(), "cd '/code/it''s $HOME'; claude --resume s1")
+        with mock.patch.object(tracker.os, 'name', 'posix'):
+            self.assertEqual(s.resume(), "cd '/code/it'\\''s $HOME'; claude --resume s1")
+        s.cwd = '/code/a\nrm -rf b'
+        self.assertEqual(s.resume(), 'claude --resume s1')
+
+
 class Server(Base):
     def setUp(self):
         super().setUp()
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), office.Handler)
         office.Handler.tracker, office.Handler.server_ref = self.tracker, self.server
+        office.Handler.journal = journal.Journal()
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True)
         self.thread.start()
         self.addCleanup(self.stop)
@@ -411,6 +600,18 @@ class Server(Base):
         kept = save({'tv': '"><script>', 'cat': 'dog', 'unknown': 1})
         self.assertEqual((kept['tv'], kept['cat'], 'unknown' in kept), ('abcdefghijk', 'tuxedo', False))
         self.assertEqual(self.ask('/settings', b'{}', Content_Type='text/plain')[0], 404)
+
+    def test_new_until_something_is_saved(self):
+        new = lambda: json.loads(self.ask('/settings')[1])['new']
+        self.assertTrue(new())
+        self.ask('/settings', b'{}', Content_Type='application/json')
+        self.assertFalse(new())
+
+    def test_journal(self):
+        for path in ('/journal', '/journal?day=2020-01-01', '/journal?day=2020-99-99', '/journal?day=../x'):
+            status, body = self.ask(path)
+            self.assertEqual((status, len(json.loads(body)['days'])), (200, journal.GRID_DAYS), path)
+        self.assertEqual(self.ask('/journal', Host='evil.example')[0], 403)
 
     def test_state_reports_hooks(self):
         hooks = lambda: json.loads(self.ask('/state')[1])['hooks']

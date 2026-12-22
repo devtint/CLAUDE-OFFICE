@@ -3,7 +3,8 @@
 # It only reads ~/.claude/projects (see tracker.py) and costs no tokens.
 #   pythonw claude-office.py           start it, then open http://127.0.0.1:7788
 #   pythonw claude-office.py --stop    stop it
-# Pages: / the room, /?demo the room with made-up sessions. /settings holds what the Pi on the shelf sets.
+# Pages: / the room, /?demo the room with made-up sessions. /settings holds what the Pi on the shelf sets,
+# and /journal one day's work (see journal.py).
 # The plant by the window keeps its growth in ~/.claude/office-plant.json. Once a day it asks GitHub
 # whether a newer version exists (turn it off in the settings); the Raspberry Pi shows NEW if so.
 # Only one runs at a time: a second start sees the port in use and exits.
@@ -21,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import install  # noqa: E402
+import journal  # noqa: E402
 import tracker as pet  # noqa: E402
 
 PORT = 7788
@@ -56,6 +58,9 @@ def state(tracker):
                 'word': 'Stopped' if fail else 'Compacting' if s.compacting() else pet.STATE_WORDS.get(st, st),
                 'doing': fail or ('Compacting the conversation' if s.compacting() else '') or (pet.tool_word(tool) if tool else ''),
                 'step': step,
+                'recent': [pet.hm(ts) + ' ' + pet.step_text(n, target, False) for ts, n, target in list(s.recent)[-6:-1]][::-1],
+                'resume': s.resume(),
+                'task': next((i['text'][:100] for i in s.todos if i['status'] == 'in_progress'), ''),
                 'desc': s.desc,
                 'turn': pet.ago(now - s.turn_start) if s.turn_start and st in ('working', 'thinking', 'waiting') else '',
                 'steps': len(s.tools),
@@ -229,6 +234,7 @@ def update_loop():
 
 class Handler(BaseHTTPRequestHandler):
     tracker = None
+    journal = None
     server_ref = None
 
     def send(self, body, kind):
@@ -252,9 +258,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.local():
             return
-        self.path = self.path.split('?', 1)[0]
+        self.path, _, query = self.path.partition('?')
         if self.path == '/settings':
-            self.send(json.dumps(pet.settings()), 'application/json')
+            # new: nothing was ever saved, so the page says hello and asks for the city
+            self.send(json.dumps(dict(pet.settings(), new=not os.path.exists(pet.SETTINGS_FILE))), 'application/json')
+        elif self.path == '/journal':
+            m = re.search(r'(?:^|&)day=(\d{4}-\d\d-\d\d)(?:&|$)', query)
+            self.send(json.dumps(self.journal.report(m.group(1) if m else '')), 'application/json')
         elif self.path == '/state':
             self.send(json.dumps(state(self.tracker)), 'application/json')
         elif self.path == '/favicon.ico':  # the tab icon, so browsers do not log a missing file
@@ -320,7 +330,8 @@ def main():
     tracker = pet.Tracker()
     tracker.start()
     server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
-    Handler.tracker, Handler.server_ref = tracker, server
+    Handler.tracker, Handler.server_ref, Handler.journal = tracker, server, journal.Journal()
+    Handler.journal.start()
     threading.Thread(target=update_loop, daemon=True).start()
     server.serve_forever()
 

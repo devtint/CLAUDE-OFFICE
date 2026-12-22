@@ -25,6 +25,31 @@ def last_event(name):
         return ''
 
 
+def autostart():
+    """Starts the office with Claude Code, if the settings ask for it. The launcher does nothing when it runs."""
+    try:
+        with open(os.path.join(os.path.expanduser('~'), '.claude', 'office-settings.json'), encoding='utf-8') as fh:
+            how = json.load(fh).get('autostart')
+    except (OSError, ValueError, AttributeError):
+        return
+    if how not in ('server', 'window'):
+        return
+    import socket
+    import subprocess
+    with socket.socket() as s:
+        s.settimeout(0.3)
+        if s.connect_ex(('127.0.0.1', 7788)) == 0:
+            return  # running already, so its window (if any) is left as it is
+    cmd = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'open-office.pyw')]
+    if how == 'server':
+        cmd.append('--server')
+    quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+    if os.name == 'nt':  # no console window, and not ended together with the hook
+        subprocess.Popen(cmd, creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP, **quiet)
+    else:
+        subprocess.Popen(cmd, start_new_session=True, **quiet)
+
+
 def main():
     try:
         d = json.load(sys.stdin)
@@ -81,6 +106,8 @@ def main():
     with open(path + '.tmp', 'w', encoding='utf-8') as fh:
         json.dump(note, fh)
     os.replace(path + '.tmp', path)
+    if event == 'SessionStart':
+        autostart()
 
 
 if __name__ == '__main__':

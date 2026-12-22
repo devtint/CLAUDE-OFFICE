@@ -101,9 +101,25 @@ MESSAGE_LINE = re.compile(rb'"type"\s*:\s*"(?:user|assistant)"')
 TEST_RE = re.compile(r'\b(pytest|py\.test|unittest|tox|nox|jest|vitest|mocha|rspec|phpunit|ctest|'
                      r'(npm|pnpm|yarn|bun)( run)? test|go test|cargo test|dotnet test|mvn test|gradle\w* test|'
                      r'swift test|mix test|deno test)\b')
-COMMIT_RE = re.compile(r'\bgit\b[^|;&\n]*\bcommit\b')
+# git itself, then only options (-C folder, -c name=value, --no-pager), then the word: not 'git log --grep commit'
+GIT_RE = r'''\bgit(?:\s+-[cC]\s+(?:"[^"]*"|'[^']*'|[^\s"'])+|\s+--?[\w-]+(?:=\S+)?)*\s+'''
+COMMIT_RE = re.compile(GIT_RE + r'commit\b(?!-)')
 TASK_RE = re.compile(r'Task #(\w+) created')  # the result of TaskCreate names the new task
-PUSH_RE = re.compile(r'\bgit\b[^|;&\n]*\bpush\b')
+PUSH_RE = re.compile(GIT_RE + r'push\b(?!-)')
+
+
+def command_kinds(cmd):
+    """What a shell command does that the room shows: any of 'test', 'commit' and 'push'."""
+    return [k for k, r in (('test', TEST_RE), ('commit', COMMIT_RE), ('push', PUSH_RE)) if r.search(cmd)]
+
+
+def outcomes(kinds, failed):
+    """What came of it. A failed 'test && commit' is a failed test: the commit was never reached."""
+    if failed:
+        return ['fail'] if 'test' in kinds else []
+    return ['pass' if k == 'test' else k for k in kinds]
+
+
 # the office hooks (install.py --hooks) leave one small file per session here
 HOOKS_DIR = os.path.join(HOME, '.claude', 'office-hooks')
 HOOKS_MARKER = os.path.join(HOOKS_DIR, '.installed')
@@ -128,6 +144,8 @@ DEFAULTS = {
     'claudes': 'claude',   # what the sessions look like in the room: little Claudes or ghosts
     'sound': False,        # ambient sound: rain, typing, purring
     'volume': 100,         # percent, 10 to 200
+    'autostart': 'off',    # start the office with Claude Code (the SessionStart hook): 'server' or with its 'window'
+    'private': False,      # hide project names, files and steps, for a stream or a shared screen
     'updates': True,       # ask GitHub once a day whether a newer version exists
     'fps': 30,             # frames a second the room is drawn at: 60, 30, 20 or 15
     'rest': True,          # slow to 10 fps while no Claude is working
@@ -152,7 +170,7 @@ DEFAULTS = {
     'show_season': True,   # holiday and season decorations
 }
 VIEWS = ('city', 'mountain', 'ice', 'shore', 'village', 'desert', 'forest', 'random')
-CHOICES = {'units': ('C', 'F'), 'idle': (5, 10, 30, 60), 'max': (2, 4, 6, 8), 'view': VIEWS, 'cat': ('orange', 'tuxedo', 'calico'), 'plant': ('leafy', 'cactus', 'aloe'), 'claudes': ('claude', 'ghost'),
+CHOICES = {'autostart': ('off', 'server', 'window'), 'units': ('C', 'F'), 'idle': (5, 10, 30, 60), 'max': (2, 4, 6, 8), 'view': VIEWS, 'cat': ('orange', 'tuxedo', 'calico'), 'plant': ('leafy', 'cactus', 'aloe'), 'claudes': ('claude', 'ghost'),
            'wall': ('view',) + VIEWS[:-1], 'volume': tuple(range(10, 201, 10)),
            'fps': (60, 30, 20, 15), 'brightness': tuple(range(30, 101, 10))}
 _settings = {'mtime': None, 'data': dict(DEFAULTS)}
@@ -363,6 +381,7 @@ class Session:
         self.offset = 0
         self.mtime = 0
         self.model = ''
+        self.cwd = ''         # the folder the session was started in
         self.last = None
         self.started = 0
         self.turn_start = 0
@@ -378,7 +397,7 @@ class Session:
         self.todos = []       # the task list, from TodoWrite or the task tools: {'id', 'text', 'status'}
         self.new_tasks = {}   # TaskCreate call id -> its task, until the result says its number
         self.todo_time = 0
-        self.pending = {}     # tool call id -> 'test', 'commit' or 'push', until its result arrives
+        self.pending = {}     # tool call id -> ['test', 'commit', 'push'], until its result arrives
         self.events = []      # (time, kind) for today's numbers: done, commit, push, pass, fail
         self.test = ''        # the latest test run: 'pass' or 'fail'
         self.test_time = 0
@@ -438,6 +457,8 @@ class Session:
             ts = parse_ts(d.get('timestamp'))
             if ts and not self.started:
                 self.started = ts
+            if not self.cwd and isinstance(d.get('cwd'), str):
+                self.cwd = d['cwd']
             content = msg.get('content')
             items = content if isinstance(content, list) else []
             if d['type'] == 'user':
@@ -462,7 +483,7 @@ class Session:
                     self.context = ctx
             if msg.get('model') and msg['model'] != '<synthetic>':
                 self.model = msg['model']
-            if msg.get('stop_reason') == 'end_turn':
+            if msg.get('stop_reason') == 'end_turn' and not self.helper:  # a helper's reply is part of the turn
                 self.events.append((ts, 'done'))
             for x in items:
                 if x.get('type') != 'tool_use':
@@ -507,10 +528,9 @@ class Session:
                          'added': sum(lines(e.get('new_string') or e.get('content') or e.get('new_source')) for e in edits),
                          'removed': sum(lines(e.get('old_string')) for e in edits)}
         elif name in ('Bash', 'PowerShell'):
-            cmd = str(inp.get('command') or '')
-            kind = 'push' if PUSH_RE.search(cmd) else 'commit' if COMMIT_RE.search(cmd) else 'test' if TEST_RE.search(cmd) else ''
-            if kind and tid:
-                self.pending[tid] = kind
+            kinds = command_kinds(str(inp.get('command') or ''))
+            if kinds and tid:
+                self.pending[tid] = kinds
             if inp.get('run_in_background'):
                 self.background.append((ts, tid))
 
@@ -527,11 +547,9 @@ class Session:
                 if any(t['id'] == number.group(1) for t in self.todos):  # numbering began again: a new list
                     self.todos = [t for t in self.todos if not t['id']]
                 task['id'] = number.group(1)
-        kind = self.pending.pop(x.get('tool_use_id'), '')
-        if kind == 'test':
-            self.test, self.test_time = ('fail' if err else 'pass'), ts
-            self.events.append((ts, self.test))
-        elif kind and not err:
+        for kind in outcomes(self.pending.pop(x.get('tool_use_id'), []), err):
+            if kind in ('pass', 'fail'):
+                self.test, self.test_time = kind, ts
             self.events.append((ts, kind))
         if len(self.events) > 400:
             self.events = self.events[-300:]
@@ -543,6 +561,17 @@ class Session:
     def name(self):
         """'Opus 5.5' for a session, the helper type (like 'Explore') for a helper."""
         return (self.label or 'Helper') if self.helper else model_info(self.model)[0]
+
+    def resume(self):
+        """The command that opens this session again, for the shell of this computer."""
+        sid = os.path.basename(self.path)[:-len('.jsonl')]
+        if self.helper or not re.fullmatch(r'[0-9A-Za-z_-]+', sid):
+            return ''
+        if not self.cwd or not self.cwd.isprintable():
+            return 'claude --resume ' + sid
+        # single quotes keep every character as it is, in PowerShell and in the other shells
+        quoted = self.cwd.replace("'", "''" if os.name == 'nt' else "'\\''")
+        return f"cd '{quoted}'; claude --resume {sid}"
 
     def gone(self):
         """The SessionEnd hook said it ended, and nothing was written after that."""
