@@ -252,45 +252,78 @@ class Journal(threading.Thread):
                 merge(out, days[date])
         return out
 
-    def report(self, date=''):
-        """What the journal panel shows, for one day (today if none is given)."""
+    def report(self, date='', week=False):
+        """What the journal panel shows: one day (today if none is given), or the week it is in, from Monday."""
         today = datetime.date.today()
         try:
             shown = min(datetime.date.fromisoformat(date), today)
         except ValueError:
             shown = today
+        monday = shown - datetime.timedelta(days=shown.weekday())
+        dates = [monday + datetime.timedelta(days=i) for i in range(7)] if week else [shown]
         with self.lock:
             blocks = {}  # date -> blocks worked
             for days in [self.old] + [t.days for t in self.files.values()]:
                 for d, projects in days.items():
                     for p in projects.values():
                         blocks.setdefault(d, set()).update(p['b'])
-            projects = self.day(shown.isoformat())
+            read = [self.day(d.isoformat()) for d in dates]
+            before = [self.day((d - datetime.timedelta(days=7)).isoformat()) for d in dates] if week else []
         streak, d = 0, today if blocks.get(today.isoformat()) else today - datetime.timedelta(days=1)
         while blocks.get(d.isoformat()):
             streak, d = streak + 1, d - datetime.timedelta(days=1)
-        worked = blocks.get(shown.isoformat(), set())
-        hours = [0] * 24
+        start = today - datetime.timedelta(days=GRID_DAYS - 1)
+        out = dict(summary(read), date=shown.isoformat(), today=today.isoformat(), ready=self.ready, streak=streak,
+                   days=[{'date': (start + datetime.timedelta(days=i)).isoformat(),
+                          'minutes': len(blocks.get((start + datetime.timedelta(days=i)).isoformat(), ())) * BLOCK}
+                         for i in range(GRID_DAYS)])
+        if week:
+            out['week'] = [{'date': d.isoformat(), 'minutes': len(blocks.get(d.isoformat(), ())) * BLOCK} for d in dates]
+            if monday <= today <= dates[-1]:  # not over yet: only as much of the week before
+                before = before[:today.weekday() + 1]
+                now = time.localtime()
+                before[-1] = until(before[-1], (now.tm_hour * 60 + now.tm_min) // BLOCK)
+            last = summary(before)
+            out['before'] = {k: last[k] for k in ('minutes', 'done', 'commit', 'push', 'pass', 'fail')}
+        return out
+
+
+def until(day, block):
+    """The part of a day up to a five-minute block, that one included."""
+    def early(e):
+        at = time.localtime(e[0])
+        return (at.tm_hour * 60 + at.tm_min) // BLOCK <= block
+    return {name: {'b': [b for b in p['b'] if b <= block], 'e': [e for e in p['e'] if early(e)],
+                   'm': {m: [b for b in bl if b <= block] for m, bl in p['m'].items()}} for name, p in day.items()}
+
+
+def summary(days):
+    """The numbers, projects, models and commits of one or more days together."""
+    minutes, hours, events, projects, models, commits = 0, [0] * 24, [], {}, {}, []
+    for day in days:  # a block is a time of day, so they are counted day by day
+        worked, by_model = set(), {}
+        for name, p in day.items():
+            worked.update(p['b'])
+            row = projects.setdefault(name, {'minutes': 0, 'events': []})
+            row['minutes'] += len(p['b']) * BLOCK
+            row['events'] += p['e']
+            events += p['e']
+            commits += [(e[0], name, e[2]) for e in p['e'] if e[1] == 'commit']
+            for m, bl in p['m'].items():
+                by_model.setdefault(m, set()).update(bl)
+        minutes += len(worked) * BLOCK
         for b in worked:
             hours[b * BLOCK // 60] += BLOCK
-        models, commits, rows = {}, [], []
-        for name, p in projects.items():
-            for m, bl in p['m'].items():
-                models.setdefault(m, set()).update(bl)
-            commits += [(e[0], name, e[2]) for e in p['e'] if e[1] == 'commit']
-            rows.append(dict(count(p['e']), name=name, minutes=len(p['b']) * BLOCK))
-        rows.sort(key=lambda r: -r['minutes'])
-        commits.sort(reverse=True)
-        every = count([e for p in projects.values() for e in p['e']])
-        start = today - datetime.timedelta(days=GRID_DAYS - 1)
-        return dict(every, date=shown.isoformat(), today=today.isoformat(), ready=self.ready, minutes=len(worked) * BLOCK,
-                    hours=hours, streak=streak, projects=rows,
-                    commit_list=[{'time': pet.hm(ts), 'project': name, 'text': text} for ts, name, text in commits[:60]],
-                    models=[{'name': m, 'colour': pet.MODEL_COLOURS.get(m.split()[0].lower(), pet.OTHER_COLOUR),
-                             'minutes': len(bl) * BLOCK} for m, bl in sorted(models.items(), key=lambda x: -len(x[1]))],
-                    days=[{'date': (start + datetime.timedelta(days=i)).isoformat(),
-                           'minutes': len(blocks.get((start + datetime.timedelta(days=i)).isoformat(), ())) * BLOCK}
-                          for i in range(GRID_DAYS)])
+        for m, bl in by_model.items():
+            models[m] = models.get(m, 0) + len(bl) * BLOCK
+    commits.sort(reverse=True)
+    return dict(count(events), minutes=minutes, hours=hours,
+                projects=sorted((dict(count(p['events']), name=name, minutes=p['minutes']) for name, p in projects.items()),
+                                key=lambda r: -r['minutes']),
+                commit_list=[{'date': time.strftime('%Y-%m-%d', time.localtime(ts)), 'time': pet.hm(ts), 'project': name, 'text': text}
+                             for ts, name, text in commits[:60]],
+                models=[{'name': m, 'colour': pet.MODEL_COLOURS.get(m.split()[0].lower(), pet.OTHER_COLOUR), 'minutes': n}
+                        for m, n in sorted(models.items(), key=lambda x: -x[1])])
 
 
 def count(events):

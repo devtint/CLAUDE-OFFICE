@@ -11,8 +11,8 @@ typing at a computer, reading, waiting for a build, or picking up the intercom b
 
 - **Know who needs you.** A Claude that waits for your permission or an answer goes to the intercom. The tab
   title counts it, and a chime and a notification are there if you want them.
-- **Look back on your day.** Tap the board on the wall for the journal: time, projects, commits and tests, and
-  the last twelve weeks.
+- **Look back on your day.** Tap the board on the wall for the journal: time, projects, commits and tests, week
+  by week and against the week before.
 - **Get back to a session.** Tap a Claude to see its last steps and copy the command that resumes it.
 - **A room worth keeping open.** Your city's weather in the window, a cat with its own plans, a plant that grows
   with your commits, music on the wall, and seven views to pick from.
@@ -87,7 +87,7 @@ python3 install.py --hooks   # optional: exact arrivals, "needs you", "done" and
 
 ## The journal
 
-<img src="docs/journal.png" width="560" alt="The journal: hours worked, turns, commits and tests of one day, its projects and commits, and twelve weeks at a glance">
+<img src="docs/journal.png" width="560" alt="The journal of one week: time, turns, commits and tests against the week before, each day as a bar, projects, models and commits, and twelve weeks at a glance">
 
 Kept on your computer only. Press `P` for a postcard: a picture of your room with the day's numbers and no names,
 to share.

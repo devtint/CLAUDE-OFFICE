@@ -4,7 +4,7 @@
 #   pythonw claude-office.py           start it, then open http://127.0.0.1:7788
 #   pythonw claude-office.py --stop    stop it
 # Pages: / the room, /?demo the room with made-up sessions. /settings holds what the Pi on the shelf sets,
-# and /journal one day's work (see journal.py).
+# and /journal the work of one day, or with ?week of its week (see journal.py).
 # The plant by the window keeps its growth in ~/.claude/office-plant.json. Once a day it asks GitHub
 # whether a newer version exists (turn it off in the settings); the Raspberry Pi shows NEW if so.
 # Only one runs at a time: a second start sees the port in use and exits.
@@ -264,7 +264,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send(json.dumps(dict(pet.settings(), new=not os.path.exists(pet.SETTINGS_FILE))), 'application/json')
         elif self.path == '/journal':
             m = re.search(r'(?:^|&)day=(\d{4}-\d\d-\d\d)(?:&|$)', query)
-            self.send(json.dumps(self.journal.report(m.group(1) if m else '')), 'application/json')
+            self.send(json.dumps(self.journal.report(m.group(1) if m else '', 'week' in query.split('&'))), 'application/json')
         elif self.path == '/state':
             self.send(json.dumps(state(self.tracker)), 'application/json')
         elif self.path == '/favicon.ico':  # the tab icon, so browsers do not log a missing file

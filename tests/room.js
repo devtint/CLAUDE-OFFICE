@@ -67,6 +67,15 @@ const tests = {
     await p.waitForSelector('#journal .nums');
     await p.click('[aria-label="The day before"]');
     await p.waitForFunction(() => !document.querySelector('#journal .day').textContent.includes('Today'));
+    await p.click('#jWeek');
+    await p.waitForSelector('#journal .bars');
+    await p.click('[aria-label="The week before"]');
+    await p.waitForFunction(() => !document.querySelector('#journal .day').textContent.includes('This week'));
+    assert.equal(await p.locator('#journal .weeks .on').count(), 7);
+    const [file] = await Promise.all([p.waitForEvent('download'), p.click('#jCard')]);
+    assert.match(file.suggestedFilename(), /^claude-office-week-\d{4}-\d\d-\d\d\.png$/);
+    await p.click('#journal .bars button:nth-child(3)'); // a day of that week
+    await p.waitForFunction(() => document.querySelector('#journal .day').textContent.includes('Wednesday'));
     await p.keyboard.press('s'); // one panel at a time
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.panel.open')].map(e => e.id)), ['settings']);
     for (const tab of ['ROOM', 'WINDOW', 'SCREEN', 'OFFICE']) {

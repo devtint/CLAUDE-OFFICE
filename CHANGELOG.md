@@ -4,6 +4,8 @@ Newest first. To update, see "Update from an older version" in the [README](READ
 
 ## December 2026
 
+- **Weekly summary:** WEEK in the journal shows Monday to Sunday, compared with the week before, and has its own
+  postcard.
 - **The journal:** tap the Today board or press `J` for your day (time, projects, turns, commits, tests, models)
   and the last twelve weeks. It is kept in `~/.claude/office-journal.json`, on your computer only.
 - **Tap a Claude** to pin its card, with its last steps and the command that resumes the session.
