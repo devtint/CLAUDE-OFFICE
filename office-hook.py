@@ -1,13 +1,19 @@
-# Claude Code hook for the Claude office. Claude Code runs it when a session starts or ends, shows a
-# notification (it needs your permission, or it is waiting for your input), finishes a turn or stops on
-# an API error, and when a helper (subagent) starts or stops, so the office knows at once instead of
-# guessing. It writes one small file per session (and one per helper) and prints nothing.
+# Claude Code hook for the Claude office. Claude Code runs it when a session starts or ends, asks for
+# permission, shows a notification, finishes a turn, is interrupted or stops on an API error, compacts
+# the conversation or changes model, and when a helper (subagent) starts or stops, so the office knows
+# at once instead of guessing. It writes one small file per session (one more for a model switch, and
+# one per helper) and prints nothing: what a hook prints can steer Claude Code, and this one only watches.
 # Added to ~/.claude/settings.json by "install.py --hooks"; "install.py --uninstall-hooks" removes it.
 import json
 import os
 import sys
 import time
 
+# notifications that say what the session is doing; the others (signed in, a plugin's message, another
+# session finished) must not replace a note that does
+NOTICES = ('', 'permission_prompt', 'idle_prompt', 'elicitation_dialog', 'elicitation_url_dialog',
+           'elicitation_complete', 'elicitation_response', 'quota_auto_resume_fired',
+           'quota_auto_resume_stale', 'quota_auto_resume_disabled')
 FOLDER = os.path.join(os.path.expanduser('~'), '.claude', 'office-hooks')
 
 
@@ -23,14 +29,23 @@ def main():
     sid = clean(d.get('session_id'))
     if not sid:
         return
-    os.makedirs(FOLDER, exist_ok=True)
     event = d.get('hook_event_name') or ''
+    if event == 'Notification' and (d.get('notification_type') or '') not in NOTICES:
+        return
+    if event == 'SessionStart' and d.get('source') == 'compact':
+        return  # the same session goes on after compacting; PostCompact says how it went
+    os.makedirs(FOLDER, exist_ok=True)
+    window = d.get('context_window')
     note = {
         'event': event,
-        'type': d.get('notification_type') or d.get('error') or d.get('reason') or d.get('source') or '',
+        'type': d.get('notification_type') or d.get('error') or d.get('reason') or d.get('source')
+        or d.get('trigger') or '',
         'message': str(d.get('message') or d.get('error_details') or '')[:200],
         'transcript': d.get('transcript_path') or '',
-        'model': d.get('model') or '',
+        'model': d.get('to_model') or d.get('model') or '',
+        'tool': str(d.get('tool_name') or '')[:80],
+        'agent': clean(d.get('agent_id')),  # set when it happened inside a helper
+        'window': window.get('context_window_size') if isinstance(window, dict) else None,
         'time': time.time(),
     }
     name = sid
@@ -42,6 +57,8 @@ def main():
         name = sid + '.agent-' + aid  # a helper's note never replaces its session's
         note.update(agent_id=aid, agent_type=str(d.get('agent_type') or '')[:80],
                     agent_transcript=d.get('agent_transcript_path') or '')
+    elif event == 'PostModelSwitch':
+        name = sid + '.model'  # it can come together with SessionStart, so it never replaces that note
     path = os.path.join(FOLDER, name + '.json')
     with open(path + '.tmp', 'w', encoding='utf-8') as fh:
         json.dump(note, fh)

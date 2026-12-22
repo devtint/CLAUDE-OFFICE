@@ -115,26 +115,38 @@ def linux(folder, remove):
 
 
 # ---------- Claude Code hooks ----------
-# The hook runs only when a session starts or ends, on notifications (a permission prompt, or waiting
-# for input), when a turn finishes or stops on an API error, and when a helper starts or stops. It writes a tiny file the tracker reads; it never calls Claude, so it costs no tokens.
+# The hook runs only when a session starts or ends, on permission prompts and notifications, when a turn
+# finishes, is interrupted or stops on an API error, around compacting, on a model switch, and when a
+# helper starts or stops. It never runs on every tool call. It writes a tiny file the tracker reads; it
+# never calls Claude, so it costs no tokens. Versions of Claude Code without an event just skip it.
 
 SETTINGS = os.path.join(os.path.expanduser('~'), '.claude', 'settings.json')
 HOOK_SCRIPT = os.path.join(HERE, 'office-hook.py')
-HOOK_EVENTS = ('SessionStart', 'SessionEnd', 'Notification', 'Stop', 'StopFailure',
-               'SubagentStart', 'SubagentStop')
+HOOK_EVENTS = ('SessionStart', 'SessionEnd', 'Notification', 'PermissionRequest', 'Stop', 'StopFailure', 'Interrupt',
+               'PreCompact', 'PostCompact', 'PostModelSwitch', 'SubagentStart', 'SubagentStop')
+# These run in the background, so Claude never waits for the office. The session's last moment cannot:
+# Claude Code may be gone before a background hook finishes (and it ignores "async" on Interrupt).
+IN_ORDER = ('SessionEnd', 'Interrupt')
 MARKER = os.path.join(os.path.expanduser('~'), '.claude', 'office-hooks', '.installed')
 
 
-def hook_command():
+def hook_entry(event):
     py = sys.executable
     if os.name == 'nt':  # pythonw: no console window flashing up
         w = os.path.join(os.path.dirname(py), 'pythonw.exe')
         py = w if os.path.exists(w) else py
-    return f'"{py}" "{HOOK_SCRIPT}"'
+        # started directly, without a shell: PowerShell (used when Git Bash is missing) prints a command
+        # made of quoted paths instead of running it. Needs Claude Code 2.1.139 or newer.
+        hook = {'type': 'command', 'command': py, 'args': [HOOK_SCRIPT]}
+    else:
+        hook = {'type': 'command', 'command': f'"{py}" "{HOOK_SCRIPT}"'}
+    if event not in IN_ORDER:
+        hook['async'] = True
+    return hook
 
 
 def is_ours(entry):
-    return any('office-hook.py' in str(h.get('command', '')) for h in entry.get('hooks', []))
+    return any('office-hook.py' in f"{h.get('command', '')} {h.get('args', '')}" for h in entry.get('hooks', []))
 
 
 def set_hooks(add):
@@ -154,7 +166,7 @@ def set_hooks(add):
     for event in HOOK_EVENTS:
         kept = [e for e in hooks.get(event, []) if not is_ours(e)]
         if add:
-            kept.append({'hooks': [{'type': 'command', 'command': hook_command()}]})
+            kept.append({'hooks': [hook_entry(event)]})
         if kept:
             hooks[event] = kept
         else:

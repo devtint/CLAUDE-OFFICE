@@ -51,6 +51,9 @@ TOOL_WORDS = {
     'AskUserQuestion': 'Asking you a question', 'ExitPlanMode': 'Waiting for you to approve a plan',
     'MultiEdit': 'Writing code', 'EnterPlanMode': 'Making a plan', 'TodoWrite': 'Updating the task list',
     'TaskCreate': 'Updating the task list', 'TaskUpdate': 'Updating the task list', 'TaskList': 'Checking the task list',
+    'Workflow': 'Running a workflow', 'LSP': 'Looking up the code', 'EnterWorktree': 'Opening a worktree',
+    'ExitWorktree': 'Closing a worktree', 'CronCreate': 'Scheduling a task', 'PushNotification': 'Sending you a notification',
+    'SendUserFile': 'Sending you a file', 'ReportFindings': 'Reporting review findings', 'REPL': 'Running code',
     'Monitor': 'Watching a process', 'ScheduleWakeup': 'Setting a reminder', 'SendMessage': 'Messaging a helper',
 }
 PAST_WORDS = {
@@ -63,16 +66,26 @@ PAST_WORDS = {
     'AskUserQuestion': 'Asked you', 'ExitPlanMode': 'Shared a plan',
     'MultiEdit': 'Edited', 'EnterPlanMode': 'Made a plan', 'TodoWrite': 'Updated the task list',
     'TaskCreate': 'Updated the task list', 'TaskUpdate': 'Updated the task list', 'TaskList': 'Checked the task list',
+    'Workflow': 'Ran a workflow', 'LSP': 'Looked up the code', 'EnterWorktree': 'Opened a worktree',
+    'ExitWorktree': 'Closed a worktree', 'CronCreate': 'Scheduled a task', 'PushNotification': 'Sent you a notification',
+    'SendUserFile': 'Sent you a file', 'ReportFindings': 'Reported review findings', 'REPL': 'Ran code',
     'Monitor': 'Watched a process', 'ScheduleWakeup': 'Set a reminder', 'SendMessage': 'Messaged a helper',
 }
 NO_COLON = ('Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Read')  # 'Edited app.js', not 'Edited: app.js'
 KINDS = {
     'Bash': 'Commands', 'PowerShell': 'Commands', 'Edit': 'Edits', 'Write': 'Edits', 'NotebookEdit': 'Edits',
     'MultiEdit': 'Edits', 'Read': 'Reads', 'Grep': 'Searches', 'Glob': 'Searches', 'WebSearch': 'Web', 'WebFetch': 'Web',
-    'Agent': 'Helpers', 'Task': 'Helpers',
+    'Agent': 'Helpers', 'Task': 'Helpers', 'Workflow': 'Helpers', 'LSP': 'Searches', 'REPL': 'Commands',
 }
 # tools that stop and wait for you to answer, so the session needs you straight away
 ASK_TOOLS = ('AskUserQuestion', 'ExitPlanMode')
+# notifications (from the office hook) that mean the same
+ASK_NOTICES = ('permission_prompt', 'elicitation_dialog', 'elicitation_url_dialog', 'quota_auto_resume_stale')
+# PermissionRequest comes the moment Claude asks, but nothing says when you allowed it. The
+# permission_prompt notification follows after about 6 seconds if you have not answered; without it
+# the step is taken as allowed after this long, so a long command is not shown as waiting for you.
+ANSWER_SECS = 15
+COMPACT_SECS = 5 * 60   # compacting never takes longer; after this the PostCompact note was missed
 # a turn that stopped on an API error (the StopFailure hook), in words for the room
 FAIL_WORDS = {
     'rate_limit': 'Hit the rate limit', 'billing_error': 'Out of credit', 'account_on_hold': 'Account on hold',
@@ -132,6 +145,8 @@ DEFAULTS = {
     'show_rug': True,
     'show_touches': True,
     'show_moth': True,
+    'show_tv': True,       # the screen above the shelf; it plays nothing until it is tapped
+    'tv': 'tRsQsTMvPNg',   # the YouTube video it plays: Claude FM, from the Claude channel
     'show_season': True,   # holiday and season decorations
 }
 VIEWS = ('city', 'mountain', 'ice', 'shore', 'village', 'desert', 'forest', 'random')
@@ -162,6 +177,9 @@ def clean_settings(d, base=None):
         elif k == 'label':
             if isinstance(v, str):
                 out[k] = re.sub(r'[^A-Z0-9]', '', v.upper())[:4]
+        elif k == 'tv':
+            if isinstance(v, str) and re.fullmatch(r'[A-Za-z0-9_-]{11}', v):
+                out[k] = v
         elif k == 'city':
             if isinstance(v, str):
                 out[k] = ''.join(c for c in v if c.isprintable())[:40]
@@ -351,6 +369,8 @@ class Session:
         self.files = {}       # edited file path -> last edit time
         self.errors = 0
         self.context = 0      # tokens Claude read on its latest reply: how full the context is
+        self.window = 0       # the size of the context window, from the office hook (0: not known)
+        self.switched = 0     # when the PostModelSwitch hook last changed the model
         self.recent = deque(maxlen=14)  # (time, tool name, target)
         self.fake = None      # demo mode: a made-up (state, tool)
         self.todos = []       # the task list, from TodoWrite or the task tools: {'text', 'status'}
@@ -517,8 +537,16 @@ class Session:
             return FAIL_WORDS.get(h.get('type'), 'API error')
         return ''
 
+    def compacting(self):
+        """The PreCompact hook ran and PostCompact has not yet: the conversation is being summed up."""
+        h = self.hook
+        return bool(h) and h.get('event') == 'PreCompact' and h.get('time', 0) >= self.mtime - 2 \
+            and time.time() - h.get('time', 0) < COMPACT_SECS
+
     def context_text(self):
-        # only the tokens used: transcripts do not record the window size, so no percentage
+        # transcripts do not record the window size; the office hook does (Claude Code 2.1.345 or newer)
+        if self.context and self.window >= self.context:
+            return f'{short(self.context)} of {short(self.window)} tokens ({self.context * 100 // self.window}%)'
         return f'{short(self.context)} tokens' if self.context else ''
 
     def status(self):
@@ -538,10 +566,16 @@ class Session:
             return 'off', ''
         # the office hook knows for sure, as long as nothing was written after it
         h = self.hook
+        if h and h.get('agent') and self.helper_mtime > h.get('time', 0) + 2:
+            h = None  # a helper asked, and has gone on since
         if h and h.get('time', 0) >= self.mtime - 2:
-            event = h.get('event')
+            event, kind = h.get('event'), str(h.get('type') or '')
+            if self.compacting():
+                return 'thinking', ''
+            if event == 'PermissionRequest' and now - h.get('time', 0) < ANSWER_SECS:
+                return 'waiting', h.get('tool') or ''
             text = (str(h.get('type', '')) + ' ' + str(h.get('message', ''))).lower()
-            if event == 'Notification' and 'permission' in text:
+            if event == 'Notification' and (kind in ASK_NOTICES if kind else 'permission' in text):
                 items = (d.get('message') or {}).get('content')
                 tools = [x for x in (items if isinstance(items, list) else []) if x.get('type') == 'tool_use']
                 return 'waiting', tools[-1].get('name', '') if tools else ''
@@ -549,7 +583,7 @@ class Session:
                 return ('error' if age < ACTIVE_SECS else 'off'), ''
             if event == 'SessionStart' and h.get('time', 0) >= self.mtime:  # nothing since: waiting for you
                 return 'done', ''
-            if event == 'Stop' or (event == 'Notification' and ('waiting for your input' in text or 'idle' in text)):
+            if event in ('Stop', 'Interrupt') or (event == 'PostCompact' and kind == 'manual') or (event == 'Notification' and ('waiting for your input' in text or 'idle' in text)):
                 return 'done', ''
         msg = d.get('message') or {}
         content = msg.get('content')
@@ -750,8 +784,16 @@ class Tracker(threading.Thread):
                 by_path[key(path)] = s
             if not s:
                 continue
+            if event == 'PostModelSwitch':
+                with self.lock:  # its Claude changes colour now, not at the next reply
+                    if at > s.switched and at >= s.mtime - 2 and note.get('model'):
+                        s.model, s.switched, s.window = note['model'], at, 0
+                continue
             with self.lock:
                 s.hook = note
+                window = note.get('window')
+                if isinstance(window, int) and window > 0 and not note.get('agent') and at > s.switched:
+                    s.window = window
                 if event == 'SessionStart' and at > s.woke:
                     s.woke, s.ended = at, 0
                     s.mtime = max(s.mtime, at)
