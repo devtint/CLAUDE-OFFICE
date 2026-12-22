@@ -39,9 +39,6 @@ const tests = {
     await p.evaluate(() => { cfg.private = true; });
     await p.waitForTimeout(2000);
     assert.doesNotMatch(await names(), /secret|plan\.js|resume s1/i);
-    await p.keyboard.press('j');
-    await p.waitForSelector('#journal .nums');
-    assert.doesNotMatch(await p.locator('#journal').innerText(), /secret/i);
   },
   async 'every view, wall, holiday and size draws'(p) {
     await p.goto(URL + '?demo&noweather');
@@ -60,23 +57,10 @@ const tests = {
     }
     for (const day of ['10-31', '12-31', '02-14']) { await p.goto(URL + '?demo&noweather&hour=21&date=' + day); await p.waitForTimeout(300); }
   },
-  async 'journal, settings and keys'(p) {
+  async 'settings and keys'(p) {
     await p.goto(URL + '?demo&noweather');
     await p.waitForTimeout(500);
-    await p.keyboard.press('j');
-    await p.waitForSelector('#journal .nums');
-    await p.click('[aria-label="The day before"]');
-    await p.waitForFunction(() => !document.querySelector('#journal .day').textContent.includes('Today'));
-    await p.click('#jWeek');
-    await p.waitForSelector('#journal .bars');
-    await p.click('[aria-label="The week before"]');
-    await p.waitForFunction(() => !document.querySelector('#journal .day').textContent.includes('This week'));
-    assert.equal(await p.locator('#journal .weeks .on').count(), 7);
-    const [file] = await Promise.all([p.waitForEvent('download'), p.click('#jCard')]);
-    assert.match(file.suggestedFilename(), /^claude-office-week-\d{4}-\d\d-\d\d\.png$/);
-    await p.click('#journal .bars button:nth-child(3)'); // a day of that week
-    await p.waitForFunction(() => document.querySelector('#journal .day').textContent.includes('Wednesday'));
-    await p.keyboard.press('s'); // one panel at a time
+    await p.keyboard.press('s');
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.panel.open')].map(e => e.id)), ['settings']);
     for (const tab of ['ROOM', 'WINDOW', 'SCREEN', 'OFFICE']) {
       await p.click(`#sTabs button:text-is("${tab}")`);

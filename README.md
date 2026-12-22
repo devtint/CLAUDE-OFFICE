@@ -11,8 +11,6 @@ typing at a computer, reading, waiting for a build, or picking up the intercom b
 
 - **Know who needs you.** A Claude that waits for your permission or an answer goes to the intercom. The tab
   title counts it, and a chime and a notification are there if you want them.
-- **Look back on your day.** Tap the board on the wall for the journal: time, projects, commits and tests, week
-  by week and against the week before.
 - **Get back to a session.** Tap a Claude to see its last steps and copy the command that resumes it.
 - **A room worth keeping open.** Your city's weather in the window, a cat with its own plans, a plant that grows
   with your commits, music on the wall, and seven views to pick from.
@@ -85,19 +83,12 @@ python3 install.py --hooks   # optional: exact arrivals, "needs you", "done" and
 
 </details>
 
-## The journal
-
-<img src="docs/journal.png" width="560" alt="The journal of one week: time, turns, commits and tests against the week before, each day as a bar, projects, models and commits, and twelve weeks at a glance">
-
-Kept on your computer only. Press `P` for a postcard: a picture of your room with the day's numbers and no names,
-to share.
-
 ## Good to know
 
 | | |
 |---|---|
 | **Try it without sessions** | [The demo](https://devtint.github.io/CLAUDE-OFFICE/), or <http://127.0.0.1:7788/?demo> in your own office |
-| **Keys** | `J` journal, `S` settings, `F` full screen, `T` music, `M` sound, `P` postcard |
+| **Keys** | `S` settings, `F` full screen, `T` music, `M` sound, `P` saves a picture of the room, without names |
 | **On a stream or a shared screen** | Settings, OFFICE, **Hide project names, files and steps** |
 | **What goes over the internet** | The weather for your city, a daily check for a new version, and YouTube only while the wall screen plays. The first two can be turned off |
 | **Everything else** | [The guide](docs/GUIDE.md): every setting, the hooks, seasons and holidays, how it works |
@@ -120,7 +111,7 @@ Then stop the office, and start it again in a new session.
 <summary><b>From a git clone to the plugin</b></summary>
 
 In the old folder run `install.py --uninstall-hooks` and `install.py --uninstall`, then delete the folder and
-install the plugin. Your settings, plant and journal stay: they are kept in `~/.claude`. If old hooks are left
+install the plugin. Your settings and plant stay: they are kept in `~/.claude`. If old hooks are left
 behind, the Raspberry Pi blinks **FIX**.
 
 </details>

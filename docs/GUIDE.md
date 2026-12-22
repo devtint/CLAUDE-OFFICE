@@ -3,7 +3,6 @@
 Everything the office does, and how. For the short version, see the [README](../README.md).
 
 - [The room](#the-room)
-- [The journal](#the-journal)
 - [Postcards](#postcards)
 - [The hooks](#the-hooks)
 - [Shortcuts and the app window](#shortcuts-and-the-app-window)
@@ -59,7 +58,7 @@ Everything the office does, and how. For the short version, see the [README](../
   blinks amber when they fail, and the Claude cheers or winces. A push sends the Claude to the
   portal with a parcel ("SENT"). The CODE screen shows the file and the lines changed (+12 -3).
 - **Today**, under the clock: turns finished, commits and pushes, tests passed and failed, and a dot
-  in the colour of the busiest model. Tap it for the journal. The wall calendar shows the date.
+  in the colour of the busiest model. The wall calendar shows the date.
 - **Little signs:** a Claude naps for a moment after the conversation is compacted, and stomps on a
   bug after three errors in a row. Background commands light up the Raspberry Pi. Mail tools send a Claude to the mailbox, calendar tools to
   the calendar, and teammates on the same project chat in their free time.
@@ -78,33 +77,9 @@ Everything the office does, and how. For the short version, see the [README](../
 
 <img src="office.png" width="300" alt="The room in a narrow side panel, with the session list">
 
-## The journal
-
-Tap the Today board, or press `J`. For each day it shows:
-
-- **Time with Claude:** counted in blocks of five minutes in which something was written to a session. Two
-  sessions side by side count once, and a night in which nothing happens counts nothing. A project's own time
-  can overlap with another's.
-- **Turns finished, commits, pushes and tests**, and the hours of the day they came from.
-- **Projects**, with the lines added and removed by Claude's edits. Changes made by shell commands are not in
-  that number.
-- **Models**, and the **commits** with their messages.
-- **Twelve weeks** at a glance. Tap a day to open it.
-
-**WEEK** shows the same for a whole week, Monday to Sunday, with a bar for each day. The "was" numbers are from the
-week before. While a week is still going, they only count last week up to the same day and time, so the comparison
-is fair.
-
-The first time, it reads the transcripts of the last 30 days, which can take a moment. Claude Code deletes old
-transcripts, so the office keeps the days it has seen, for a year, in `~/.claude/office-journal.json`. That file
-has your project names and the first line of your commit messages in it. It stays on this computer; delete it
-(with the office stopped) to start again.
-
 ## Postcards
 
-Press `P` for a picture of the room with today's numbers under it. SAVE A POSTCARD in the journal does the same, and
-with WEEK chosen it has the numbers of that week and a little bar for each day. It is
-saved with your downloads and never sent anywhere. Project names, file names and session names are left out,
+Press `P` for a picture of the room with today's numbers under it. It is saved with your downloads and never sent anywhere. Project names, file names and session names are left out,
 whatever the settings say.
 
 ## The hooks
@@ -176,7 +151,6 @@ Keys, for a spare monitor or a small panel:
 | `F` or double-click the room | Full screen on or off (Esc also leaves). Full screen shows only the room, without the session list. The Claude app's side panel may not allow full screen |
 | `S` | Opens or closes the settings |
 | `M` | Ambient sound on or off |
-| `J` | Opens or closes the journal |
 | `P` | Saves a postcard |
 | `T` | Office screen on or off (click the room first if you just used the player) |
 | `[` and `]` | Brightness down or up |
@@ -213,7 +187,7 @@ ROOM, WINDOW, SCREEN and OFFICE, and changes apply at once.
 | Plant | Leafy plant, Cactus or Aloe. The growth lives apart from this (in `~/.claude/office-plant.json`), so changing the plant keeps the same points, the same stage and the same height. `?plant=cactus` previews one without saving it |
 | Show subagents | Helpers as small Claudes, or hidden |
 | With Claude Code | Starts the office when a session starts and it is not running yet: in the background, or with its window. Off by default. Needs the hooks (the plugin has them) |
-| Hide project names, files and steps | For a stream or a shared screen. The room, the cards, the list, notifications and the journal then show what the Claudes do, but not on what |
+| Hide project names, files and steps | For a stream or a shared screen. The room, the cards, the list and notifications then show what the Claudes do, but not on what |
 | Check for updates | Once a day the office asks GitHub whether a newer version exists, sending only the commit id it is on. When there is one, the Raspberry Pi blinks NEW and the settings show what changed with a button to copy the update prompt. Turn it off here |
 | Ambient sound | Off by default. Rain when it rains in your city (and thunder in storms), soft key clicks while a Claude types, purring when the cat is petted, a meow when it opens the portal. Browsers only play sound after you tap the page once, and it pauses while the page is hidden |
 | Volume | 10% to 200% for the ambient sound (100% by default). The alert chime keeps its own level |
@@ -260,10 +234,9 @@ geocoding and runs only when you press FIND.
   nothing) and works out each session's model, state, current tool, recent steps, task list, tests, commits and
   pushes. A session stays in the room while its transcript changed in the last 10 minutes (see
   Settings).
-- `journal.py` adds up each day for the journal, reading only what was added to the transcripts since last time.
 - `office-hook.py` is the Claude Code hook (see [The hooks](#the-hooks)).
 - `claude-office.py` is a small local server on `127.0.0.1:7788`. It serves the room, `/state`
-  (the sessions as JSON, with today's numbers and the plant), `/journal` and `/settings`. It only listens on your own computer, and only one runs at a time.
+  (the sessions as JSON, with today's numbers and the plant) and `/settings`. It only listens on your own computer, and only one runs at a time.
 - `workspace.html` is the room: a 320x180 pixel canvas scaled up crisp, drawn in eight colours with
   a tiny 3D renderer for the agents and the cat. It polls `/state` every 1.5 seconds and turns each
   session's state and tool into what its agent does. All the animation, physics and free-time

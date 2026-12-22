@@ -2,7 +2,6 @@
 #   python3 -m unittest discover tests
 # They use a made-up home folder, so your own ~/.claude is never read or changed.
 import contextlib
-import datetime
 import importlib.util
 import io
 import json
@@ -26,7 +25,6 @@ os.environ['HOME'] = os.environ['USERPROFILE'] = HOME  # before the imports: the
 sys.dont_write_bytecode = True
 sys.path.insert(0, ROOT)
 import install  # noqa: E402
-import journal  # noqa: E402
 import tracker  # noqa: E402
 
 spec = importlib.util.spec_from_file_location('claude_office', os.path.join(ROOT, 'claude-office.py'))
@@ -386,170 +384,6 @@ class Commands(unittest.TestCase):
         self.assertEqual(tracker.outcomes(['commit', 'push'], True), [])
         self.assertEqual(tracker.outcomes(['test', 'commit', 'push'], False), ['pass', 'commit', 'push'])
 
-    def test_commit_text(self):
-        for cmd, out, text in [
-            ('git commit -m "a"', '[main 1a2b3c4] Fix the login\n 1 file changed', 'Fix the login'),
-            ('git commit', '[main (root-commit) 1a2b3c4] First', 'First'),
-            ('git commit -qam "Quiet one"', '', 'Quiet one'), ("git commit -q -m 'Single'", '', 'Single'),
-            ('git commit -qm t', '', 't'), ('git commit -q --message="Long"', '', 'Long'),
-            ('git commit -q -m "$(cat <<\'EOF\'\nThe subject\n\nThe body\nEOF\n)"', '', 'The subject'),
-            ('git commit --amend --no-edit -q', '', ''),
-        ]:
-            self.assertEqual(journal.commit_text(cmd, out), text, cmd)
-
-
-class JournalTest(Base):
-    def setUp(self):
-        super().setUp()
-        self.noon = time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1)) - 3 * 86400  # three days ago
-        self.today = time.strftime('%Y-%m-%d', time.localtime(self.noon))
-
-    def write(self, minute, kind, content, path=None, **more):
-        message = dict(more.pop('message', {}), content=content)
-        at = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(self.noon + minute * 60))
-        with open(path or self.path, 'a', encoding='utf-8') as fh:
-            fh.write(json.dumps(dict(more, type=kind, timestamp=at, message=message)) + '\n')
-
-    def work(self, path=None):
-        self.write(0, 'user', 'Fix it', path)
-        self.write(1, 'assistant', [{'type': 'tool_use', 'id': 'c1', 'name': 'Bash', 'input': {'command': 'npm test && git commit -m "Fix it" && git push'}}],
-                   path, message={'model': 'claude-opus-5-6'})
-        self.write(2, 'user', [{'type': 'tool_result', 'tool_use_id': 'c1', 'content': '[main 1a2b3c4] Fix it'}], path)
-        self.write(7, 'user', [{'type': 'tool_result', 'tool_use_id': 'e1', 'content': 'ok'}], path,
-                   toolUseResult={'structuredPatch': [{'lines': [' a', '+b', '+c', '-d']}]})
-        self.write(12, 'assistant', 'Done', path, message={'stop_reason': 'end_turn', 'model': 'claude-opus-5-6'})
-
-    def numbers(self, j):
-        r = j.report(self.today)
-        return [r[k] for k in ('minutes', 'done', 'commit', 'push', 'pass', 'fail', 'added', 'removed')]
-
-    WORK = [15, 1, 1, 1, 1, 0, 2, 1]
-
-    def test_a_day(self):
-        self.work()
-        j = journal.Journal()
-        self.assertTrue(j.scan())
-        self.assertEqual(self.numbers(j), self.WORK)
-        r = j.report(self.today)
-        self.assertEqual((r['hours'][12], sum(r['hours'])), (15, 15))
-        self.assertEqual([c['text'] for c in r['commit_list']], ['Fix it'])
-        self.assertEqual(r['models'][0]['name'], 'Opus 5.6')
-        self.assertEqual(r['days'][-4], {'date': self.today, 'minutes': 15})
-        self.assertFalse(j.scan())  # nothing new
-
-    def test_a_week(self):
-        """A Monday to Sunday in the past, with the same work on two days and once in the week before."""
-        monday = datetime.date.today() - datetime.timedelta(days=datetime.date.today().weekday() + 7)
-        for back in (0, 3, -2):
-            day = monday + datetime.timedelta(days=back)
-            self.noon = time.mktime(day.timetuple()[:3] + (12, 0, 0, 0, 0, -1))
-            self.work()
-        j = journal.Journal()
-        j.scan()
-        for day in (0, 4, 6):  # any of its days gives the same week
-            r = j.report((monday + datetime.timedelta(days=day)).isoformat(), week=True)
-            self.assertEqual((r['minutes'], r['done'], r['commit'], r['added'], r['hours'][12]), (30, 2, 2, 4, 30))
-            self.assertEqual([d['minutes'] for d in r['week']], [15, 0, 0, 15, 0, 0, 0])
-            self.assertEqual((r['before']['minutes'], r['before']['done']), (15, 1))
-            self.assertEqual((len(r['projects']), r['projects'][0]['minutes'], r['models'][0]['minutes']), (1, 30, 20))  # the model wrote in two blocks a day
-        self.assertEqual(r['commit_list'][0]['date'], (monday + datetime.timedelta(days=3)).isoformat())
-        self.assertNotIn('week', j.report())
-
-    def test_this_week_against_the_same_moment(self):
-        """Last week only counts up to the same day and time, or a Tuesday would always look lazy."""
-        noon = time.mktime(datetime.date(2026, 12, 16).timetuple()[:3] + (12, 0, 0, 0, 0, -1))  # Wednesday
-        for days, minute in ((-7, 0), (-7, 60), (-6, 0), (-8, 60)):
-            self.noon = time.mktime(datetime.date(2026, 12, 16 + days).timetuple()[:3] + (12, 0, 0, 0, 0, -1))
-            self.write(minute, 'assistant', 'Done', message={'stop_reason': 'end_turn'})
-        j = journal.Journal()
-        with mock.patch.object(journal, 'FIRST_DAYS', 99999):
-            j.scan()
-        real, moment = time.localtime, noon + 600  # ten past twelve
-
-        class Today(datetime.date):
-            @classmethod
-            def today(cls):
-                return cls(2026, 12, 16)
-        with mock.patch.object(journal.datetime, 'date', Today), \
-                mock.patch.object(journal.time, 'localtime', lambda t=None: real(moment if t is None else t)):
-            r = j.report(week=True)
-        self.assertEqual((r['before']['done'], r['before']['minutes']), (2, 10))  # Tuesday 13:00 and Wednesday 12:00
-
-    def test_restart_and_more(self):
-        self.work()
-        j = journal.Journal()
-        j.scan()
-        j.save()
-        j = journal.Journal()
-        self.assertFalse(j.scan())  # remembered how far it was
-        self.write(60, 'assistant', 'More', message={'stop_reason': 'end_turn'})
-        with open(self.path, 'a', encoding='utf-8') as fh:
-            fh.write('{"type":"assistant"')  # half a line, still being written
-        self.assertTrue(j.scan())
-        self.assertEqual(self.numbers(j)[:2], [20, 2])
-
-    def test_result_after_restart(self):
-        self.write(0, 'assistant', [{'type': 'tool_use', 'id': 'c1', 'name': 'Bash', 'input': {'command': 'git commit -qm Late'}}])
-        j = journal.Journal()
-        j.scan()
-        j.save()
-        self.write(1, 'user', [{'type': 'tool_result', 'tool_use_id': 'c1', 'content': ''}])
-        j = journal.Journal()
-        j.scan()
-        self.assertEqual(j.report(self.today)['commit_list'][0]['text'], 'Late')
-
-    def test_copies_count_once(self):
-        self.work()
-        self.work(os.path.join(os.path.dirname(self.path), 'fork.jsonl'))
-        j = journal.Journal()
-        j.scan()
-        self.assertEqual(self.numbers(j), self.WORK)
-
-    def test_deleted_transcripts_stay(self):
-        self.work()
-        j = journal.Journal()
-        j.scan()
-        os.remove(self.path)
-        self.assertTrue(j.scan())
-        self.assertEqual(self.numbers(j), self.WORK)
-        self.work()  # and back again
-        j.scan()
-        self.assertEqual(self.numbers(j), self.WORK)
-        j.save()
-        self.assertEqual(self.numbers(journal.Journal()), self.WORK)
-
-    def test_missing_folder_forgets_nothing(self):
-        self.work()
-        j = journal.Journal()
-        j.scan()
-        shutil.rmtree(tracker.PROJECTS)
-        self.assertFalse(j.scan())
-        self.assertEqual(self.numbers(j), self.WORK)
-
-    def test_helpers(self):
-        folder = os.path.join(self.path[:-len('.jsonl')], 'subagents')
-        os.makedirs(folder)
-        self.work(os.path.join(folder, 'agent-1.jsonl'))
-        j = journal.Journal()
-        j.scan()
-        self.assertEqual(self.numbers(j), [15, 0, 1, 1, 1, 0, 2, 1])  # work, but no turn of its own
-
-    def test_damaged_file(self):
-        os.makedirs(os.path.dirname(journal.JOURNAL_FILE), exist_ok=True)
-        for text in ('{', '[]', '{"files": {"a": 1}, "days": {}}', '{"files": {}, "days": {"2026-01-01": {"p": 3}}}'):
-            with open(journal.JOURNAL_FILE, 'w', encoding='utf-8') as fh:
-                fh.write(text)
-            self.assertEqual(journal.Journal().report('nonsense')['done'], 0, text)
-            self.assertTrue(os.path.exists(journal.JOURNAL_FILE + '.damaged'))
-
-    def test_streak(self):
-        for back in (1, 2, 4):
-            self.noon = time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1)) - back * 86400
-            self.write(0, 'user', 'Hello')
-        j = journal.Journal()
-        j.scan()
-        self.assertEqual(j.report()['streak'], 2)  # today has not started yet
-
 
 class Autostart(Base):
     def start(self, how, port_open=False):
@@ -590,7 +424,6 @@ class Server(Base):
         super().setUp()
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), office.Handler)
         office.Handler.tracker, office.Handler.server_ref = self.tracker, self.server
-        office.Handler.journal = journal.Journal()
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True)
         self.thread.start()
         self.addCleanup(self.stop)
@@ -646,11 +479,16 @@ class Server(Base):
         self.ask('/settings', b'{}', Content_Type='application/json')
         self.assertFalse(new())
 
-    def test_journal(self):
-        for path in ('/journal', '/journal?day=2020-01-01', '/journal?week', '/journal?day=2020-01-01&week', '/journal?day=2020-99-99', '/journal?day=../x'):
-            status, body = self.ask(path)
-            self.assertEqual((status, len(json.loads(body)['days'])), (200, journal.GRID_DAYS), path)
-        self.assertEqual(self.ask('/journal', Host='evil.example')[0], 403)
+    def test_the_old_journal_is_removed(self):
+        folder = os.path.join(HOME, '.claude')
+        os.makedirs(folder, exist_ok=True)
+        for name in ('office-journal.json', 'office-journal.json.tmp', 'office-journal.json.damaged', 'office-other.json'):
+            with open(os.path.join(folder, name), 'w', encoding='utf-8') as fh:
+                fh.write('{}')
+        office.remove_journal()
+        office.remove_journal()  # nothing left, no error
+        self.assertEqual([n for n in os.listdir(folder) if n.startswith(('office-journal', 'office-other'))], ['office-other.json'])
+        self.assertEqual(self.ask('/journal')[0], 404)
 
     def test_state_reports_hooks(self):
         hooks = lambda: json.loads(self.ask('/state')[1])['hooks']
