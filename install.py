@@ -210,10 +210,11 @@ def set_hooks(add):
             hooks.pop(event, None)
     if not hooks:
         settings.pop('hooks', None)
-    os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
-    with open(SETTINGS + '.tmp', 'w', encoding='utf-8') as fh:
+    target = os.path.realpath(SETTINGS)  # a link into a dotfiles folder stays a link
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target + '.tmp', 'w', encoding='utf-8') as fh:
         json.dump(settings, fh, indent=2)
-    os.replace(SETTINGS + '.tmp', SETTINGS)
+    os.replace(target + '.tmp', target)
     if add:
         os.makedirs(os.path.dirname(MARKER), exist_ok=True)
         open(MARKER, 'w').close()

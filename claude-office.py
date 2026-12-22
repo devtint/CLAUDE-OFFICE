@@ -30,6 +30,53 @@ STOP_HEADER = 'X-Claude-Office'  # sent by --stop here and in open-office.pyw
 URL = f'http://127.0.0.1:{PORT}'
 
 
+def claude(s, now, newest):
+    """One Claude for the page."""
+    st, tool = s.status()
+    fail = s.failure() if st == 'error' else ''  # rate limit, overloaded, signed out (StopFailure hook)
+    name, colour = pet.model_info(s.model or (s.parent.model if s.parent else ''))
+    step = ''
+    if s.recent:
+        ts, tname, target = s.recent[-1]
+        step = pet.step_text(tname, target, st in ('working', 'waiting'))  # still open while it waits
+    if st == 'background':
+        step = 'Waiting for: ' + s.waiting_for()
+    return {
+        'id': s.path,
+        'parent': s.parent.path if s.parent else '',
+        'name': s.name(),
+        'project': s.project,
+        'colour': colour,
+        'state': st,
+        'word': 'Stopped' if fail else 'Compacting' if s.compacting() else pet.STATE_WORDS.get(st, st),
+        'doing': fail or ('Compacting the conversation' if s.compacting() else '') or (pet.tool_word(tool) if tool else ''),
+        'step': step,
+        'recent': [pet.hm(ts) + ' ' + pet.step_text(n, target, False) for ts, n, target in list(s.recent)[-6:-1]][::-1],
+        'resume': s.resume(),
+        'task': next((i['text'][:100] for i in s.todos if i['status'] == 'in_progress'), ''),
+        'desc': s.desc,
+        'turn': pet.ago(now - s.turn_start) if s.turn_start and st in ('working', 'thinking', 'waiting') else '',
+        'steps': len(s.tools),
+        'context': s.context_text(),
+        'tool': tool,                                # the tool running now, for the office view
+        'names': [r[1] for r in s.recent],           # recent tool names
+        'kinds': dict(s.kinds),                      # every tool call so far, by kind
+        'rate': sum(1 for t in s.tools if now - t < 600),  # steps in the last 10 minutes
+        'newest': newest,
+        # for the room: the task list, the latest edit and test, commits and pushes, and more
+        'tasks': [sum(1 for i in s.todos if i['status'] == 'completed'), len(s.todos)],
+        'edit': s.edit,
+        'test': s.test,
+        'test_age': round(now - s.test_time) if s.test_time else None,
+        'commits': sum(1 for _, k in s.events if k == 'commit'),
+        'pushes': sum(1 for _, k in s.events if k == 'push'),
+        'compacting': s.compacting(),
+        'compacted': round(now - s.compact_time) if s.compact_time else None,
+        'background': s.jobs(),
+        'streak': s.streak,
+    }
+
+
 def state(tracker):
     """The active Claudes as plain data for the page."""
     now = time.time()
@@ -37,49 +84,10 @@ def state(tracker):
         claudes, newest = tracker.snapshot
         out = []
         for s in claudes:
-            st, tool = s.status()
-            fail = s.failure() if st == 'error' else ''  # rate limit, overloaded, signed out (StopFailure hook)
-            name, colour = pet.model_info(s.model or (s.parent.model if s.parent else ''))
-            step = ''
-            if s.recent:
-                ts, tname, target = s.recent[-1]
-                step = pet.step_text(tname, target, st in ('working', 'waiting'))  # still open while it waits
-            if st == 'background':
-                step = 'Waiting for: ' + s.waiting_for()
-            out.append({
-                'id': s.path,
-                'parent': s.parent.path if s.parent else '',
-                'name': s.name(),
-                'project': s.project,
-                'colour': colour,
-                'state': st,
-                'word': 'Stopped' if fail else 'Compacting' if s.compacting() else pet.STATE_WORDS.get(st, st),
-                'doing': fail or ('Compacting the conversation' if s.compacting() else '') or (pet.tool_word(tool) if tool else ''),
-                'step': step,
-                'recent': [pet.hm(ts) + ' ' + pet.step_text(n, target, False) for ts, n, target in list(s.recent)[-6:-1]][::-1],
-                'resume': s.resume(),
-                'task': next((i['text'][:100] for i in s.todos if i['status'] == 'in_progress'), ''),
-                'desc': s.desc,
-                'turn': pet.ago(now - s.turn_start) if s.turn_start and st in ('working', 'thinking', 'waiting') else '',
-                'steps': len(s.tools),
-                'context': s.context_text(),
-                'tool': tool,                                # the tool running now, for the office view
-                'names': [r[1] for r in s.recent],           # recent tool names
-                'kinds': dict(s.kinds),                      # every tool call so far, by kind
-                'rate': sum(1 for t in s.tools if now - t < 600),  # steps in the last 10 minutes
-                'newest': s is newest,
-                # for the room: the task list, the latest edit and test, commits and pushes, and more
-                'tasks': [sum(1 for i in s.todos if i['status'] == 'completed'), len(s.todos)],
-                'edit': s.edit,
-                'test': s.test,
-                'test_age': round(now - s.test_time) if s.test_time else None,
-                'commits': sum(1 for _, k in s.events if k == 'commit'),
-                'pushes': sum(1 for _, k in s.events if k == 'push'),
-                'compacting': s.compacting(),
-                'compacted': round(now - s.compact_time) if s.compact_time else None,
-                'background': s.jobs(),
-                'streak': s.streak,
-            })
+            try:
+                out.append(claude(s, now, s is newest))
+            except Exception:  # one odd session must not hide the others
+                pet.log_error()
         today = day_numbers(tracker.sessions.values())
     return {'claudes': out, 'ready': tracker.ready, 'today': today, 'plant': plant(today),
             'update': update_badge(), 'hooks': hooks_state(), 'plugin': install.is_plugin()}
@@ -195,7 +203,8 @@ def check_update():
     if not local or not pet.settings()['updates']:
         return
     last = read_update()
-    if last.get('local') == local and time.time() - last.get('checked', 0) < 86400:
+    if last.get('local') == local and isinstance(last.get('checked'), (int, float)) \
+            and time.time() - last['checked'] < 86400:
         return
     try:
         req = urllib.request.Request(f'https://api.github.com/repos/{REPO}/compare/{local}...main',
@@ -296,7 +305,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             size = int(self.headers.get('Content-Length') or 0)
-            data = json.loads(self.rfile.read(min(size, 4096)) or b'{}')
+            data = json.loads(self.rfile.read(max(0, min(size, 4096))) or b'{}')
         except ValueError:
             self.send_error(400)
             return
@@ -304,6 +313,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+class Server(ThreadingHTTPServer):
+    # on Windows this would let two offices share the port; elsewhere it only allows a quick restart
+    allow_reuse_address = os.name != 'nt'
 
 
 def remove_journal():
@@ -330,9 +344,12 @@ def main():
         return
     if running():
         return
+    try:
+        server = Server(('127.0.0.1', PORT), Handler)
+    except OSError:  # another one started at the same moment
+        return
     tracker = pet.Tracker()
     tracker.start()
-    server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     Handler.tracker, Handler.server_ref = tracker, server
     remove_journal()
     threading.Thread(target=update_loop, daemon=True).start()

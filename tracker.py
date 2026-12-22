@@ -163,6 +163,7 @@ VIEWS = ('city', 'mountain', 'ice', 'shore', 'village', 'desert', 'forest', 'ran
 CHOICES = {'autostart': ('off', 'server', 'window'), 'units': ('C', 'F'), 'idle': (5, 10, 30, 60), 'max': (2, 4, 6, 8), 'view': VIEWS, 'cat': ('orange', 'tuxedo', 'calico'), 'plant': ('leafy', 'cactus', 'aloe'), 'claudes': ('claude', 'ghost'),
            'wall': ('view',) + VIEWS[:-1], 'volume': tuple(range(10, 201, 10)),
            'fps': (60, 30, 20, 15), 'brightness': tuple(range(30, 101, 10))}
+_saving = threading.Lock()
 _settings = {'mtime': None, 'data': dict(DEFAULTS)}
 
 
@@ -220,11 +221,12 @@ def settings():
 
 def save_settings(d):
     # keys left out, or sent with a bad value, keep their saved values
-    data = clean_settings(d, settings())
-    os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
-    with open(SETTINGS_FILE + '.tmp', 'w', encoding='utf-8') as fh:
-        json.dump(data, fh, indent=2)
-    os.replace(SETTINGS_FILE + '.tmp', SETTINGS_FILE)
+    with _saving:  # two windows can save at the same moment
+        data = clean_settings(d, settings())
+        os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
+        with open(SETTINGS_FILE + '.tmp', 'w', encoding='utf-8') as fh:
+            json.dump(data, fh, indent=2)
+        os.replace(SETTINGS_FILE + '.tmp', SETTINGS_FILE)
     return data
 
 
@@ -303,7 +305,7 @@ def describe(name, inp):
     elif inp.get('query'):
         target = inp['query']
     elif inp.get('url'):
-        target = re.sub(r'^https?://', '', inp['url'])
+        target = re.sub(r'^https?://', '', str(inp['url']))
     return name, str(target)
 
 
@@ -355,6 +357,59 @@ def project_name(folder):
 
 # reading the transcripts
 
+CHUNK = 8 * 1024 * 1024  # a long transcript is read in parts, so it never sits in memory as a whole
+
+
+def message(line):
+    """A transcript line as a message in the shape the office expects, or None. The format is Claude Code's
+    own and can change, so a part that looks different is left out instead of stopping the room."""
+    try:
+        d = json.loads(line)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(d, dict) or d.get('type') not in ('user', 'assistant') or d.get('isMeta'):
+        return None
+    msg = d.get('message')
+    msg = dict(msg) if isinstance(msg, dict) else {}
+    content = msg.get('content')
+    if isinstance(content, list):
+        items = []
+        for x in content:
+            if isinstance(x, dict):
+                x = dict(x)
+                for k in ('id', 'name', 'tool_use_id', 'text'):
+                    if k in x and not isinstance(x[k], str):
+                        x[k] = ''
+                if x.get('type') == 'tool_use' and not isinstance(x.get('input'), dict):
+                    x['input'] = {}
+                items.append(x)
+        msg['content'] = items
+    elif not isinstance(content, str):
+        msg['content'] = ''
+    for k in ('id', 'model'):
+        if not isinstance(msg.get(k), str):
+            msg[k] = ''
+    usage = msg.get('usage')
+    msg['usage'] = {k: v for k, v in usage.items() if type(v) is int} if isinstance(usage, dict) else {}
+    d['message'] = msg
+    return d
+
+
+def hook_note(path):
+    """A note from the office hook, with every part of the right kind, or None."""
+    with open(path, encoding='utf-8') as fh:
+        d = json.load(fh)
+    if not isinstance(d, dict):
+        return None
+    note = {k: d[k] if isinstance(d.get(k), str) else '' for k in (
+        'event', 'type', 'message', 'transcript', 'model', 'tool', 'agent', 'agent_id', 'agent_type', 'agent_transcript')}
+    for k in ('time', 'window', 'wakeups'):
+        note[k] = d[k] if type(d.get(k)) in (int, float) else 0
+    if isinstance(d.get('jobs'), list):
+        note['jobs'] = [j if isinstance(j, str) else '' for j in d['jobs']]
+    return note
+
+
 class Session:
     def __init__(self, path, parent=None):
         self.path = path
@@ -395,6 +450,7 @@ class Session:
         self.compact_time = 0  # when the conversation was last compacted
         self.background = []  # background commands not reported finished yet: (start time, call id)
         self.streak = 0       # tool errors in a row
+        self.turn_id = ''     # the message that ended the latest turn
         self.hook = None      # the latest note from the office hook, if installed
         self.woke = 0         # when the SessionStart hook said this session started or resumed
         self.ended = 0        # when the SessionEnd hook said this session ended
@@ -417,12 +473,22 @@ class Session:
             return
         with open(self.path, 'rb') as fh:
             fh.seek(self.offset)
-            data = fh.read()
-        end = data.rfind(b'\n')
-        if end < 0:
-            return
-        self.offset += end + 1
-        for line in data[:end].split(b'\n'):
+            rest = b''  # the start of a line whose end is in the next part
+            while True:
+                part = fh.read(CHUNK)
+                end = part.rfind(b'\n')
+                if end >= 0:
+                    data, rest = rest + part[:end], part[end + 1:]
+                    self.offset += len(data) + 1
+                    self.read(data)
+                else:
+                    rest += part
+                if len(part) < CHUNK:
+                    return
+
+    def read(self, data):
+        """Takes in whole lines of the transcript."""
+        for line in data.split(b'\n'):
             if b'<task-notification>' in line:
                 # a background helper finished
                 for tid, status in re.findall(rb'<tool-use-id>([^<]+)</tool-use-id>.*?<status>([a-z]+)</status>', line):
@@ -432,18 +498,15 @@ class Session:
             if b'compact_boundary' in line:  # the conversation was compacted
                 try:
                     self.compact_time = parse_ts(json.loads(line).get('timestamp')) or time.time()
-                except ValueError:
+                except (ValueError, AttributeError):
                     pass
             if not MESSAGE_LINE.search(line):
                 continue
-            try:
-                d = json.loads(line)
-            except ValueError:
-                continue
-            if d.get('type') not in ('user', 'assistant') or d.get('isMeta'):
+            d = message(line)
+            if not d:
                 continue
             self.last = d
-            msg = d.get('message') or {}
+            msg = d['message']
             ts = parse_ts(d.get('timestamp'))
             if ts and not self.started:
                 self.started = ts
@@ -473,7 +536,9 @@ class Session:
                     self.context = ctx
             if msg.get('model') and msg['model'] != '<synthetic>':
                 self.model = msg['model']
-            if msg.get('stop_reason') == 'end_turn' and not self.helper:  # a helper's reply is part of the turn
+            # a helper's reply is part of the turn; one reply can be several lines (thinking, then text)
+            if msg.get('stop_reason') == 'end_turn' and not self.helper and (not msg['id'] or msg['id'] != self.turn_id):
+                self.turn_id = msg['id']
                 self.events.append((ts, 'done'))
             for x in items:
                 if x.get('type') != 'tool_use':
@@ -484,7 +549,7 @@ class Session:
                 self.notice(name, inp, x.get('id'), ts)
                 self.kinds[kind_of(name)] += 1
                 path = inp.get('file_path') or inp.get('notebook_path')
-                if path and name in ('Edit', 'Write', 'MultiEdit', 'NotebookEdit'):
+                if isinstance(path, str) and path and name in ('Edit', 'Write', 'MultiEdit', 'NotebookEdit'):
                     self.files[path] = ts
                 if name in ('Agent', 'Task'):
                     self.agents.append((ts, inp.get('description') or '', inp.get('subagent_type') or '', x.get('id') or ''))
@@ -680,6 +745,9 @@ def read_meta(s):
             d = json.load(fh)
     except (OSError, ValueError):
         return
+    if not isinstance(d, dict):
+        return
+    d = {k: v for k, v in d.items() if isinstance(v, str)}
     s.label = d.get('agentType') or d.get('subagent_type') or d.get('type') or s.label
     s.desc = d.get('description') or s.desc
     s.tool_id = d.get('toolUseId') or s.tool_id
@@ -811,9 +879,10 @@ class Tracker(threading.Thread):
                 if now - f.stat().st_mtime > DAY:
                     os.remove(f.path)
                     continue
-                with open(f.path, encoding='utf-8') as fh:
-                    note = json.load(fh)
-            except (OSError, ValueError):
+                note = hook_note(f.path)
+            except (OSError, ValueError, RecursionError):
+                continue
+            if not note:
                 continue
             event, at = note.get('event'), note.get('time', 0)
             if event in ('SubagentStart', 'SubagentStop'):
