@@ -3470,14 +3470,6 @@ function drawAgentSigns(a, t, o, yaw, w, h, s, feet) {
     rect(C.white, feet.x - 3, top - 4, 7, 8);
     for (let i = 0; i < 3; i++) rect(i === Math.floor(t * 1.5) % 3 ? C.amber : C.blue, feet.x - 2, top - 3 + i * 2, i === 2 ? 3 : 5, 1);
   }
-  if (a.action === 'watch' && a.arrived) { // an hourglass: background work will wake it up
-    const x = feet.x - 3, y = top - 5, sand = Math.floor(t * 1.5) % 4; // the sand runs down, then it starts again
-    rect(C.blue, x, y, 7, 1); rect(C.blue, x, y + 8, 7, 1);
-    for (let i = 0; i < 7; i++) {
-      const half = Math.abs(3 - i), sandy = i < 3 ? i >= sand : i > 6 - sand;
-      rect(sandy || i === 3 ? C.amber : C.navy, x + 3 - half * 0.75, y + 1 + i, 1 + half * 1.5, 1);
-    }
-  }
   if (a.napping) text(C.white, 'ZZ', feet.x - 4, top - 2);
   if (a.action === 'chat' && a.arrived && a.mate) { // teammates take turns talking
     const talker = Math.floor(t * 1.5) % 2 ? a : a.mate;

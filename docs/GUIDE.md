@@ -31,8 +31,8 @@ Everything the office does, and how. For the short version, see the [README](../
 - **The rest of the room:** an agent reading files stands under the shelf with a page, web tools to the
   laptop and thinking shows `...`. Idle sessions sleep on the edge of the desk.
 - **Background work:** when a turn is over but a background command, helper or wake-up will go on with it,
-  its Claude stands under the Raspberry Pi with an hourglass instead of looking done, and the card says
-  what it is waiting for. This needs the hooks.
+  its Claude stands under the Raspberry Pi instead of looking done, and the card says what it is
+  waiting for. This needs the hooks.
 - **The office screen** above the shelf plays [Claude FM](https://www.youtube.com/live/tRsQsTMvPNg),
   the music stream of the Claude channel, or any YouTube link you put in the settings. Tap it (or press
   `T`) to play, and tap its lower edge (or press `T`) to stop. In a wide window the video plays on the wall; in
