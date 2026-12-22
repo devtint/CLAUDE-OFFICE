@@ -4,6 +4,8 @@ Newest first. To update, see "Update from an older version" in the [README](READ
 
 ## December 2026
 
+- Removed the hourglass above a Claude that waits for background work: it looked like a usage limit. Its card
+  still says what it waits for.
 - **Removed the journal** and its weekly summary. It rewrote its whole file while you worked, up to every 20
   seconds, and that is not something a small window should do to your disk. The next start also deletes the file
   it left, `~/.claude/office-journal.json`.
@@ -24,8 +26,8 @@ Newest first. To update, see "Update from an older version" in the [README](READ
 - Every change is tested on Windows, macOS and Linux, and in a browser.
 - The office can be installed as a Claude Code plugin, with its hooks included. A git clone in the skills
   folder keeps working as before.
-- A Claude whose turn is over but who still has background work stands under the Raspberry Pi with an
-  hourglass, and its card says what it is waiting for. The Pi's lights count the work that really runs.
+- A Claude whose turn is over but who still has background work stands under the Raspberry Pi, and its
+  card says what it is waiting for. The Pi's lights count the work that really runs.
   Needs the hooks; if you have them already, there is nothing to install again.
 - Removed `?canvas=gpu` and `?everyframe`, which were only there to compare drawing speeds.
 - The office only answers this computer's own address, and only its own stop command can stop it, so a
