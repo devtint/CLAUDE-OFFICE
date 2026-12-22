@@ -18,10 +18,10 @@ settings, and so are switches to hide the plant, tea cup, fish tank, cat, clock,
 board, mailbox, rug, view decorations and moth. For a dedicated screen the settings also have a
 frame rate (30 fps by default, lower uses less CPU, resting at 10 fps while no Claude works), a brightness bar, pixel shift against OLED burn-in (on by default), keep the screen awake and full screen
 (also the F key or a double-click; S opens the settings, M switches sound, [ and ] change brightness). They use the two computers to write code (CODE) and run commands
-(RUN), show FIX after an error and DONE when finished, read at the bookshelf, browse on the laptop,
+(RUN), show FIX after an error and DONE when finished, read a page under the shelf, browse on the laptop,
 go to the intercom to ask the user when they need approval or have a question, and sleep on the
 desk when idle. In free time they feed the
-fish, pet the cat, sip tea, read, watch the sky or high-five each other. The laptop counts the open
+fish, pet the cat, sip tea, watch the sky or high-five each other. The laptop counts the open
 tabs (sessions). The clock and the window follow the room's time zone and city weather (Bangkok by
 default). Tapping the Raspberry Pi on the shelf opens the settings: time zone, weather city, units,
 the view out of the window (city, mountain, ice mountain, shores, village, desert, forest or random,

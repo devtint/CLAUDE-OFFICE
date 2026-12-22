@@ -2,8 +2,8 @@
 
 A pixel room where every active [Claude Code](https://claude.com/claude-code) session is a little
 3D Claude agent. Agents come in through a portal when a session starts and leave through it when the
-session ends. The portal only appears when someone is coming or going, and the office cat opens it. They take one of the two computers to write code or run commands, read at the
-bookshelf, browse on the laptop, wait with "!" when they need you, and spend their free time with
+session ends. The portal only appears when someone is coming or going, and the office cat opens it. They take one of the two computers to write code or run commands, read a
+page under the shelf, browse on the laptop, wait with "!" when they need you, and spend their free time with
 the office cat, the fish tank, a cup of tea and the view.
 
 It only reads the transcripts Claude Code already saves in `~/.claude/projects`. It never calls
@@ -29,7 +29,7 @@ Works on **Windows, macOS and Linux**. It needs only Python 3.8+, with no packag
   asking. A soft chime and a desktop notification can be turned on in the settings. Questions (`AskUserQuestion`) and plans to approve (`ExitPlanMode`)
   count straight away. With the hooks installed (below), permission prompts count the moment they
   appear; without them, a step that has waited 45 seconds counts.
-- **The rest of the room:** reading files sends an agent to the bookshelf, web tools to the
+- **The rest of the room:** an agent reading files stands under the shelf with a page, web tools to the
   laptop and thinking shows `...`. Idle sessions sleep on the edge of the desk.
 - **The office screen** above the shelf plays [Claude FM](https://www.youtube.com/live/tRsQsTMvPNg),
   the music stream of the Claude channel, or any YouTube link you put in the settings. Tap it (or press
@@ -60,7 +60,7 @@ Works on **Windows, macOS and Linux**. It needs only Python 3.8+, with no packag
 - **Little signs:** a Claude naps for a moment after the conversation is compacted, and stomps on a
   bug after three errors in a row. Background commands light up the Raspberry Pi. Mail tools send a Claude to the mailbox, calendar tools to
   the calendar, and teammates on the same project chat in their free time.
-- **Free time** after a task: feed or tap the fish tank, pet the cat, sip tea, read a book,
+- **Free time** after a task: feed or tap the fish tank, pet the cat, sip tea,
   watch the sky (more often when it rains), stretch, dance or high-five another free agent.
 - **A live window:** the clock, sun, moon (in its real phase), stars and city lights follow the
   room's time zone (Bangkok unless you change it), and the sky follows the live weather of the
@@ -134,6 +134,7 @@ https://github.com/devtint/CLAUDE-OFFICE
 What changed since the open-plan office:
 
 - An office screen on the wall that plays Claude FM or your own YouTube link. It loads nothing until you tap it.
+  The books on the shelf made way for it.
 - More exact hooks (run `install.py --hooks` again to get them): permission prompts show at once instead
   of after about 6 seconds, forms from MCP servers count as "needs you", and interrupts, compacting and
   model switches show as they happen. The hooks run in the background, so Claude does not wait for them,
