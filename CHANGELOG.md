@@ -4,6 +4,17 @@ Newest first. To update, see "Update from an older version" in the [README](READ
 
 ## December 2026
 
+- **The journal:** tap the Today board or press `J` for your day (time, projects, turns, commits, tests, models)
+  and the last twelve weeks. It is kept in `~/.claude/office-journal.json`, on your computer only.
+- **Tap a Claude** to pin its card, with its last steps and the command that resumes the session.
+- **Start with Claude Code:** a setting that starts the office, or opens its window, when a session starts.
+- **Postcards:** `P` saves a picture of the room with the day's numbers, without any names.
+- **Hide project names, files and steps**, for a stream or a shared screen.
+- A welcome on the first visit asks for your city. The browser tab counts the Claudes that need you.
+- The settings are in four tabs, and the README is short: the details are in [the guide](docs/GUIDE.md).
+- A command that commits and pushes counts as both, and a helper's reply no longer counts as a finished turn.
+- The page works as a demo by itself, without the server.
+- Every change is tested on Windows, macOS and Linux, and in a browser.
 - The office can be installed as a Claude Code plugin, with its hooks included. A git clone in the skills
   folder keeps working as before.
 - A Claude whose turn is over but who still has background work stands under the Raspberry Pi with an
