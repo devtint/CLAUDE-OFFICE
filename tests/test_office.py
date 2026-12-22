@@ -340,6 +340,12 @@ class Plugin(Base):
             self.assertEqual(office.local_commit(), '0123456789ab')
             quietly(install.set_hooks, True)
         self.assertFalse(os.path.exists(install.SETTINGS))
+        quietly(install.set_hooks, True)  # an earlier install in the skills folder
+        self.assertEqual(install.hooks_state(), 'ok')
+        with mock.patch.object(install, 'HERE', here):
+            self.assertEqual(install.hooks_state(), 'old')  # left over: they would run twice
+            quietly(install.set_hooks, True)
+        self.assertEqual(install.hooks_state(), 'off')
         with mock.patch.object(install, 'HERE', here.replace('/', '\\')):
             self.assertTrue(install.is_plugin())
 

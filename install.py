@@ -152,7 +152,8 @@ def is_ours(entry):
 
 def hooks_state():
     """'off' without the office hooks, 'ok', or 'old': some are missing, they are written the old way,
-    or they point at an office folder that is gone. Running --hooks again fixes 'old'."""
+    or they point at an office folder that is gone. Running --hooks again fixes 'old'. A plugin brings its
+    own hooks, so any in the settings are left over from an earlier install, and 'old' too."""
     try:
         with open(SETTINGS, encoding='utf-8') as fh:
             hooks = json.load(fh).get('hooks') or {}
@@ -161,6 +162,8 @@ def hooks_state():
         return 'off'
     if not any(ours.values()):
         return 'off'
+    if is_plugin():
+        return 'old'
     for event in HOOK_EVENTS:
         want = hook_entry(event)
         for h in ours.get(event) or [{}]:
@@ -181,8 +184,10 @@ def is_plugin():
 def set_hooks(add):
     """Adds or removes the office hooks in ~/.claude/settings.json, keeping everything else as it is."""
     if add and is_plugin():
-        print('nothing to do: the plugin already brings the hooks')
-        return
+        print('the plugin already brings the hooks, so only the ones from an earlier install are taken out')
+        if hooks_state() == 'off':
+            return
+        add = False
     settings = {}
     if os.path.exists(SETTINGS):
         try:

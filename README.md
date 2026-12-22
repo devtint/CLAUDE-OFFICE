@@ -96,8 +96,8 @@ The plugin is called `pixel-office` because Claude Code keeps names that start w
   Updates can also be automatic: `/plugin`, **Marketplaces**, devtint.
 - **Remove:** say *"stop the office"*, then `/plugin uninstall pixel-office@devtint`.
 - **Coming from the skills folder?** Run `install.py --uninstall-hooks` and `install.py --uninstall` in the
-  old folder before you delete it. Your settings and your plant stay: they are kept in `~/.claude`. Having
-  both does no harm, but every hook then runs twice.
+  old folder before you delete it. Your settings and your plant stay: they are kept in `~/.claude`. If old
+  hooks are left behind, every hook runs twice: the Raspberry Pi then blinks FIX.
 - **Desktop shortcuts** are optional here too: ask Claude to *"make the office shortcuts"*. An update moves
   the plugin to a new folder, so make them again after one. If you live by the shortcuts, the git install
   below suits you better.

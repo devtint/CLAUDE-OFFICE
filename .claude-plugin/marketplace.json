@@ -10,7 +10,7 @@
       "name": "pixel-office",
       "displayName": "Claude Office",
       "source": "./",
-      "description": "A pixel room where every active Claude Code session is a little Claude agent. Costs no tokens.",
+      "description": "A pixel room where every active Claude Code session is a little Claude agent. Watching costs no tokens.",
       "homepage": "https://github.com/devtint/CLAUDE-OFFICE",
       "repository": "https://github.com/devtint/CLAUDE-OFFICE",
       "license": "MIT",
