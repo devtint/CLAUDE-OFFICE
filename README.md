@@ -5,7 +5,9 @@
 **See what all your Claude Code sessions are doing, at a glance.** Each one is a little Claude in a pixel room:
 typing at a computer, reading, waiting for a build, or picking up the intercom because it needs you.
 
-![Claudes at work in the office: two at the computers, one waiting under an hourglass, and one going to the intercom to ask something](docs/office.gif)
+**[Try it in your browser](https://devtint.github.io/CLAUDE-OFFICE/)**, with made-up sessions and nothing to install.
+
+[![Claudes at work in the office: two at the computers, one waiting under an hourglass, and one going to the intercom to ask something](docs/office.gif)](https://devtint.github.io/CLAUDE-OFFICE/)
 
 - **Know who needs you.** A Claude that waits for your permission or an answer goes to the intercom. The tab
   title counts it, and a chime and a notification are there if you want them.
@@ -94,7 +96,7 @@ to share.
 
 | | |
 |---|---|
-| **Try it without sessions** | <http://127.0.0.1:7788/?demo>, or open `workspace.html` in a browser |
+| **Try it without sessions** | [The demo](https://devtint.github.io/CLAUDE-OFFICE/), or <http://127.0.0.1:7788/?demo> in your own office |
 | **Keys** | `J` journal, `S` settings, `F` full screen, `T` music, `M` sound, `P` postcard |
 | **On a stream or a shared screen** | Settings, OFFICE, **Hide project names, files and steps** |
 | **What goes over the internet** | The weather for your city, a daily check for a new version, and YouTube only while the wall screen plays. The first two can be turned off |
