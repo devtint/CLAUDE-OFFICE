@@ -103,9 +103,18 @@ def main():
     elif event == 'Notification' and note['type'] == 'idle_prompt' and last_event(name) == 'Stop':
         return  # it only repeats that the turn is over, and the Stop note says more
     path = os.path.join(FOLDER, name + '.json')
-    with open(path + '.tmp', 'w', encoding='utf-8') as fh:
+    tmp = f'{path}.{os.getpid()}.tmp'  # hooks can run side by side, so each writes its own
+    with open(tmp, 'w', encoding='utf-8') as fh:
         json.dump(note, fh)
-    os.replace(path + '.tmp', path)
+    for wait in (0.02, 0.05, 0.1, 0.2, None):
+        try:
+            os.replace(tmp, path)
+            break
+        except OSError:  # Windows refuses while the office reads the old note
+            if wait is None:
+                os.remove(tmp)
+                raise
+            time.sleep(wait)
     if event == 'SessionStart':
         autostart()
 

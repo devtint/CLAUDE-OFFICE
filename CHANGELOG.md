@@ -4,6 +4,14 @@ Newest first. To update, see "Update from an older version" in the [README](READ
 
 ## December 2026
 
+- **Cards and the session list show what each session is called:** the name you gave it with `/rename`, or the title
+  Claude Code made up. Two sessions in one project are easy to tell apart now.
+- **Hide project names, files and steps** works from the first moment. The names could show for a second or two
+  each time the page was opened.
+- A test, commit or push that runs in the background counts when it finishes, not when it starts, so a failing
+  test is no longer shown as passed.
+- Small fixes: helpers of older Claude Code versions show up on every system, a helper that works again stays until
+  it is done, and two hooks at the same moment no longer lose a note.
 - Removed the hourglass above a Claude that waits for background work: it looked like a usage limit. Its card
   still says what it waits for.
 - **Removed the journal** and its weekly summary. It rewrote its whole file while you worked, up to every 20

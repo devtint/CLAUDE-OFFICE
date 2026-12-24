@@ -1426,15 +1426,18 @@ function announce(a) {
   try {
     if ('Notification' in window && Notification.permission === 'granted')
       new Notification((a.info.name || 'Claude') + ' needs you', {
-        body: (a.info.project ? a.info.project + ': ' : '') + (a.info.step || 'waiting for you'), tag: 'office-' + a.id });
+        body: (a.info.project ? place(a.info) + ': ' : '') + (a.info.step || 'waiting for you'), tag: 'office-' + a.id });
   } catch (e) { /* notifications blocked */ }
 }
 
 // ---------- Live sessions from /state (or made-up ones with ?demo) ----------
 
+// 'Website: Fix the login page': the project, and which of its sessions
+const place = c => [c.project, c.title].filter(Boolean).join(': ');
+
 // For a stream or a shared screen: what the sessions do still shows, but not on what
 function hideNames(c) {
-  return Object.assign({}, c, { project: '', desc: '', step: '', task: '', recent: [], resume: '', edit: c.edit && { ...c.edit, file: '' } });
+  return Object.assign({}, c, { project: '', title: '', desc: '', step: '', task: '', recent: [], resume: '', edit: c.edit && { ...c.edit, file: '' } });
 }
 
 function sync(list) {
@@ -1453,7 +1456,7 @@ function sync(list) {
 }
 
 const DEMO = [
-  { id: 'demo-a', name: 'Opus 5.6', project: 'Agent Room', colour: '#D97757' },
+  { id: 'demo-a', name: 'Opus 5.6', project: 'Agent Room', title: 'Tidy up the settings', colour: '#D97757' },
   { id: 'demo-b', name: 'Sonnet 5.6', project: 'Website', colour: '#6A9BCC' },
   { id: 'demo-c', name: 'Haiku 5.5', project: 'Scripts', colour: '#7FA36B' },
   { id: 'demo-d', name: 'Fable 5.1', project: 'Docs', colour: '#B08AD9' },
@@ -1510,12 +1513,13 @@ const STORE = 'office-settings';
 async function loadSettings() {
   let d = null;
   if (!hosted) try { d = await (await fetch('/settings', { cache: 'no-store' })).json(); } catch (e) { /* no server */ }
-  if (d && d.new && !demo) openHello();
+  const first = !!(d && d.new && !demo);
   if (d) delete d.new;
   if (!d) try { d = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { /* storage blocked */ }
   Object.assign(cfg, d || {});
   fetchWeather();
   applyScreen();
+  return first;
 }
 
 let saveTimer = 0;
@@ -1943,7 +1947,7 @@ function el(tag, cls, str) {
 let listShown = '';
 function renderList(list) {
   const shownNow = listEl.style.display === 'none' ? 'hidden' : JSON.stringify([world.ready,
-    list.map(c => [c.colour, c.parent, c.name, c.project, c.word || c.state, c.step || c.desc])]);
+    list.map(c => [c.colour, c.parent, c.name, place(c), c.word || c.state, c.step || c.desc])]);
   if (shownNow === listShown) return;
   listShown = shownNow;
   listEl.replaceChildren();
@@ -1954,7 +1958,7 @@ function renderList(list) {
   for (const c of list) {
     const row = el('div', 'row'), dot = el('div', 'dot'), body = el('div');
     dot.style.background = c.colour || C.amber;
-    body.append(el('span', 'name', (c.parent ? '  ' : '') + (c.name || 'Claude') + (c.project ? ' . ' + c.project : '')),
+    body.append(el('span', 'name', (c.parent ? '  ' : '') + (c.name || 'Claude') + (place(c) ? ' . ' + place(c) : '')),
       document.createTextNode(' '), el('span', 'state', c.word || c.state || ''));
     if (c.step || c.desc) body.append(el('div', 'step', c.step || c.desc));
     row.append(dot, body);
@@ -3762,6 +3766,7 @@ function fillCard(a, more) {
   const c = a.info;
   card.replaceChildren(
     el('div', 'name', (c.name || 'Claude') + (c.project ? ' . ' + c.project : '')),
+    ...c.title ? [el('div', '', c.title)] : [],
     el('div', 'state', c.word || c.state || ''));
   if (c.step || c.desc) card.append(el('div', 'step', c.step || c.desc));
   const facts = [c.turn && 'Turn ' + c.turn, c.steps && c.steps + ' steps', c.context && 'Context ' + c.context,
@@ -3853,7 +3858,9 @@ resize();
 bindSettings();
 if (hosted) $('try').style.display = 'block';
 setInterval(fetchWeather, 10 * 60e3);
-poll().then(loadSettings); // the first answer says whether the hooks are there, which the welcome asks about
+// the settings come first: they can say to hide the names. The first answer about the sessions says whether
+// the hooks are there, which the welcome asks about.
+loadSettings().then(first => poll().then(() => { if (first) openHello(); }));
 requestAnimationFrame(frame);
 </script>
 </body>

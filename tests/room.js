@@ -15,6 +15,7 @@ function transcript() { // one session, busy with an edit
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 's1.jsonl'), [
     { type: 'user', timestamp: at, cwd: '/code/secret-app', message: { content: 'Go' } },
+    { type: 'ai-title', aiTitle: 'Secret plans' },
     { type: 'assistant', timestamp: at, message: { model: 'claude-opus-5-6', content: [{ type: 'tool_use', id: 't1', name: 'Edit', input: { file_path: '/code/secret-app/plan.js', old_string: 'a', new_string: 'b' } }] } }
   ].map(x => JSON.stringify(x) + '\n').join(''));
 }
@@ -36,9 +37,24 @@ const tests = {
     const names = () => p.evaluate(() => JSON.stringify(agents.map(a => ({ ...a.info, id: '' }))) + // the id is a path, and never shown
        listEl.textContent + document.title);
     assert.match(await names(), /plan\.js/);
+    assert.match(await names(), /Secret App: Secret plans/);
     await p.evaluate(() => { cfg.private = true; });
     await p.waitForTimeout(2000);
     assert.doesNotMatch(await names(), /secret|plan\.js|resume s1/i);
+  },
+  async 'private mode hides the names from the first moment'(p) {
+    const save = on => p.evaluate(on => fetch('/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ private: on }) }), on);
+    await p.goto(URL + '?noweather');
+    await save(true);
+    await p.route('**/settings', async r => { await new Promise(ok => setTimeout(ok, 500)); await r.continue(); }); // a slow answer
+    await p.reload();
+    await p.waitForFunction(() => { // looks at every frame until the session is in
+      if (/secret|plan\.js/i.test(listEl.textContent + JSON.stringify(agents.map(a => ({ ...a.info, id: '' }))) + JSON.stringify(pops))) window.leaked = true;
+      return agents.length === 1;
+    });
+    assert.equal(await p.evaluate(() => window.leaked), undefined);
+    await p.unroute('**/settings');
+    await save(false);
   },
   async 'every view, wall, holiday and size draws'(p) {
     await p.goto(URL + '?demo&noweather');
