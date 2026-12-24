@@ -13,6 +13,11 @@
     cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   }
   #list { width: 100%; box-sizing: border-box; padding: 6px 14px 14px; overflow-y: auto; display: none; }
+  #keys { position: fixed; left: 8px; top: 8px; z-index: 2; font: inherit; color: #0b1026; background: #f2a33a; border: 0; padding: 6px 8px; }
+  #keys:not(:focus) { opacity: 0; pointer-events: none; } /* for the Tab key and screen readers */
+  #stopped { position: fixed; left: 8px; top: 8px; z-index: 2; color: #0b1026; background: #f2a33a; padding: 4px 8px; }
+  #stopped:empty { display: none; }
+  .row:focus-visible { outline: 1px solid #f1ead8; }
   .row { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid #1a2347; }
   .dot { flex: none; width: 8px; height: 8px; margin-top: 5px; }
   .name { color: #f2a33a; }
@@ -63,12 +68,14 @@
 </style>
 </head>
 <body>
-<canvas id="scene"></canvas>
+<button id="keys">SETTINGS (S)</button>
+<canvas id="scene" role="img" aria-label="A pixel office where every Claude Code session is a little Claude"></canvas>
 <div id="list"></div>
 <iframe id="tv" title="The office screen (YouTube)" allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
   referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
 <div id="dim"></div>
 <div id="card"></div>
+<div id="stopped" role="status"></div>
 <a id="try" href="https://github.com/devtint/CLAUDE-OFFICE" target="_blank" rel="noopener">MADE-UP SESSIONS. GET YOUR OWN OFFICE</a>
 <div id="hello" class="panel">
   <div class="box" role="dialog" aria-modal="true" aria-label="Welcome">
@@ -1081,7 +1088,6 @@ function applyState(a, c) {
   a.pushes = c.pushes || 0;
   const act = activityOf(c);
   if (act === a.activity) return;
-  if (act === 'wait') announce(a);
   const wasWorking = a.monitor && AT_COMPUTER.includes(a.activity);
   a.activity = act;
   if (AT_COMPUTER.includes(act)) { a.task = act; a.taskTime = 0; }
@@ -1225,7 +1231,7 @@ function updateAgent(a, dt, t) {
       if (a.scale === 0) {
         if (now - (world.portal.out ?? -9) < 0.7) break; // one at a time, so their names do not pile up
         world.portal.out = now;
-        world.portalFlare = 0.8; pop(shortName(a.info.project || a.info.name, 8) || 'CLAUDE', PORTAL.x - 12, 86, C.green, 2);
+        world.portalFlare = 0.8; pop(shortName(a.info.project, 8) || shortName(a.info.name, 8) || 'CLAUDE', PORTAL.x - 12, 86, C.green, 2);
       }
       a.scale = Math.min(scale, a.scale + dt * 1.6);
       if (a.scale >= scale && a.sub === 0) { a.sub = 1; jump(a, -60, -25); a.timer = 0.6; }
@@ -1420,13 +1426,21 @@ function setAlerts(on) {
   if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
 }
 
-function announce(a) {
+const asking = new Set(); // who needs you now, also when the room has no place for them
+function announceNew(list) {
+  const waiting = list.filter(c => c.state === 'waiting');
+  for (const c of waiting) if (!asking.has(c.id)) announce(c);
+  asking.clear();
+  for (const c of waiting) asking.add(c.id);
+}
+
+function announce(c) {
   if (!cfg.alerts) return;
   chime();
   try {
     if ('Notification' in window && Notification.permission === 'granted')
-      new Notification((a.info.name || 'Claude') + ' needs you', {
-        body: (a.info.project ? place(a.info) + ': ' : '') + (a.info.step || 'waiting for you'), tag: 'office-' + a.id });
+      new Notification((c.name || 'Claude') + ' needs you', {
+        body: (c.project ? place(c) + ': ' : '') + (c.step || 'waiting for you'), tag: 'office-' + c.id });
   } catch (e) { /* notifications blocked */ }
 }
 
@@ -1445,14 +1459,17 @@ function sync(list) {
   const calls = list.filter(c => c.state === 'waiting').length;
   document.title = (calls ? `(${calls}) ` : '') + 'Claude Office'; // seen on the tab while another one is open
   world.sessions = list.length;
-  // busy sessions first, so idle ones are the ones left out when the room is full
-  const order = { working: 0, error: 0, waiting: 1, thinking: 2, background: 3, done: 4 };
-  const shown = list.filter(c => cfg.helpers || !c.parent)
+  // who needs you first, then busy sessions, so idle ones are the ones left out when the room is full
+  const order = { waiting: 0, working: 1, error: 1, thinking: 2, background: 3, done: 4 };
+  const known = list.filter(c => cfg.helpers || !c.parent);
+  announceNew(known);
+  const shown = known
     .sort((p, q) => (order[p.state] ?? 5) - (order[q.state] ?? 5)).slice(0, Math.min(MAX_AGENTS, cfg.max));
   const ids = new Set(shown.map(c => c.id));
   for (const c of shown) applyState(agents.find(a => a.id === c.id) || spawnAgent(c), c);
   for (const a of agents) if (!ids.has(a.id) && a.action !== 'leave') { a.task = null; startAction(a, 'leave'); }
   renderList(list);
+  refreshCard();
 }
 
 const DEMO = [
@@ -1485,10 +1502,24 @@ function demoState() {
 
 const demoToday = () => ({ done: 12, commit: 5, push: 2, pass: 9, fail: 1, top: '#D97757' });
 
+let misses = 0; // polls without an answer, in a row
 async function poll() {
   if (demo) { world.today = demoToday(); world.plant = { total: 420, today: 46, idle: 0 }; sync(demoState()); setTimeout(poll, 1500); return; }
-  try {
-    const d = await (await fetch('/state', { cache: 'no-store' })).json();
+  let d = null;
+  const asked = edits;
+  try { d = await (await fetch('/state', { cache: 'no-store' })).json(); }
+  catch (e) { // server stopped: the desktop app window (opened with ?app) closes itself; elsewhere keep the last picture
+    if (params.has('app')) window.close();
+    if (++misses === 3) {
+      $('stopped').textContent = 'THE OFFICE HAS STOPPED. THIS IS ITS LAST PICTURE.';
+      document.title = 'Office stopped';
+    }
+  }
+  if (d) try {
+    misses = 0;
+    $('stopped').textContent = '';
+    if (unsaved) saveSettings();
+    else if (d.settings && asked === edits && !saving) adopt(d.settings); // first, as they can say to hide the names
     world.ready = d.ready !== false;
     world.today = d.today || null;
     world.plant = d.plant || null;
@@ -1496,10 +1527,7 @@ async function poll() {
     world.hooks = d.hooks || 'off';
     world.plugin = !!d.plugin;
     sync(d.claudes || []);
-  } catch (e) {
-    // server stopped: the desktop app window (opened with ?app) closes itself; elsewhere keep the last picture
-    if (params.has('app')) window.close();
-  }
+  } catch (e) { console.error(e); }
   setTimeout(poll, 1500);
 }
 
@@ -1512,31 +1540,69 @@ const STORE = 'office-settings';
 
 async function loadSettings() {
   let d = null;
-  if (!hosted) try { d = await (await fetch('/settings', { cache: 'no-store' })).json(); } catch (e) { /* no server */ }
+  if (!hosted) try {
+    const r = await fetch('/settings', { cache: 'no-store' });
+    if (r.ok) d = await r.json();
+  } catch (e) { /* no answer: the first one from /state brings them too */ }
   const first = !!(d && d.new && !demo);
   if (d) delete d.new;
-  if (!d) try { d = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { /* storage blocked */ }
+  if (d) saved = Object.assign({}, d);
+  if (hosted) try { d = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { /* storage blocked */ }
   Object.assign(cfg, d || {});
   fetchWeather();
   applyScreen();
   return first;
 }
 
-let saveTimer = 0;
+// Several windows can be open. Each one saves only what was changed in it, and follows the others by way of
+// /state, so a window that has been open for a while never puts back old settings.
+let saveTimer = 0, edits = 0; // edits: goes up with every change made here
+let saving = false, unsaved = false; // unsaved: the server did not answer, so it is tried again when it does
+let saved = null; // the settings as the server has them
+
 function saveSettings() {
+  edits++;
+  saving = true;
+  unsaved = false;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
+    const mine = edits;
+    if (hosted) {
+      try { localStorage.setItem(STORE, JSON.stringify(cfg)); $('sNote').textContent = 'Saved in this browser'; }
+      catch (e) { $('sNote').textContent = 'Could not save'; }
+      return;
+    }
+    const base = saved || DEFAULTS, changed = {};
+    for (const k in DEFAULTS) if (cfg[k] !== base[k]) changed[k] = cfg[k];
     try {
-      if (hosted) throw new Error('no server');
-      const r = await fetch('/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
+      const r = await fetch('/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changed) });
       if (!r.ok) throw new Error(r.status);
-      Object.assign(cfg, await r.json());
+      const d = await r.json();
+      if (mine !== edits) return; // changed again meanwhile: that save is on its way
+      saving = false;
+      adopt(d);
       $('sNote').textContent = 'Saved';
     } catch (e) {
-      try { localStorage.setItem(STORE, JSON.stringify(cfg)); $('sNote').textContent = 'Saved in this browser'; }
-      catch (e2) { $('sNote').textContent = 'Could not save'; }
+      if (mine !== edits) return;
+      saving = false;
+      unsaved = true;
+      $('sNote').textContent = 'Not saved yet: the office does not answer';
     }
   }, 250);
+}
+
+// Takes over the settings the server has: another window may have changed them
+function adopt(d) {
+  saved = Object.assign({}, d);
+  const news = Object.keys(DEFAULTS).filter(k => k in d && d[k] !== cfg[k]);
+  if (!news.length) return;
+  for (const k of news) cfg[k] = d[k];
+  if (news.includes('private')) hideCard();
+  if (news.some(k => ['lat', 'lon', 'weather', 'tz'].includes(k))) fetchWeather();
+  applyScreen();
+  syncTv();
+  soundOn();
+  if (panel.classList.contains('open') && !panel.contains(document.activeElement)) fillPanel();
 }
 
 function zoneList() {
@@ -1770,6 +1836,7 @@ function pixelShift() {
 // would be too small to use, so it docks under the room and the wall screen shows a little equaliser.
 
 const TV = { x: 222, y: 2, w: 78, h: 44 }; // the glass, in room pixels
+let spare = 0;                             // CSS pixels under the room, for the session list
 const TV_WALL_MIN = 200;                   // CSS pixels wide before the player moves onto the wall
 const tv = { on: false, id: '', wall: false, el: document.getElementById('tv') };
 
@@ -1797,6 +1864,7 @@ function placeTv() {
   const st = tv.el.style;
   st.display = tv.on ? 'block' : 'none';
   listEl.style.paddingRight = '';
+  listEl.style.height = spare + 'px';
   if (!tv.on) return;
   const r = canvas.getBoundingClientRect(), k = r.width / W;
   tv.wall = TV.w * k >= TV_WALL_MIN;
@@ -1806,7 +1874,7 @@ function placeTv() {
     x = innerWidth - w; y = innerHeight - h;
     if (listEl.style.display === 'block') { // beside the session list, or under it in a narrow panel
       if (innerWidth >= w + 260) listEl.style.paddingRight = w + 14 + 'px';
-      else listEl.style.height = Math.max(0, parseFloat(listEl.style.height) - h) + 'px';
+      else listEl.style.height = Math.max(0, spare - h) + 'px';
     }
   }
   Object.assign(st, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
@@ -1950,6 +2018,7 @@ function renderList(list) {
     list.map(c => [c.colour, c.parent, c.name, place(c), c.word || c.state, c.step || c.desc])]);
   if (shownNow === listShown) return;
   listShown = shownNow;
+  const focused = listEl.contains(document.activeElement) ? document.activeElement.dataset.id : '';
   listEl.replaceChildren();
   if (!list.length) {
     listEl.append(el('div', 'empty', world.ready ? 'No active Claude Code sessions right now. Start one and it comes in through the portal.' : 'Reading sessions...'));
@@ -1962,8 +2031,18 @@ function renderList(list) {
       document.createTextNode(' '), el('span', 'state', c.word || c.state || ''));
     if (c.step || c.desc) body.append(el('div', 'step', c.step || c.desc));
     row.append(dot, body);
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+    row.dataset.id = c.id;
     row.onclick = e => { const a = agents.find(a => a.id === c.id); if (a) pinCard(a, e); };
+    row.onkeydown = e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      const r = row.getBoundingClientRect();
+      row.onclick({ clientX: r.left + 30, clientY: r.top });
+    };
     listEl.append(row);
+    if (focused === c.id) row.focus({ preventScroll: true });
   }
 }
 
@@ -2840,16 +2919,17 @@ function drawAloe(t, { stage, flowers, droop }, blade) {
   }
 }
 
+let plantTimer = 0;
 function showPlant(e) {
   const p = world.plant || { total: 0, today: 0 }, d = world.today;
   card.replaceChildren(el('div', 'name', 'The ' + ({ cactus: 'cactus', aloe: 'aloe' }[plantKind()] || 'plant')),
     el('div', 'state', 'Grows with finished turns, passing tests, commits and pushes'),
     el('div', 'step', `Today ${p.today} points` + (d ? ` (${d.done} done, ${d.pass} tests, ${d.commit} commits, ${d.push} pushes)` : '')
       + `  |  30 days ${p.total}` + (p.idle >= 3 ? `  |  thirsty: ${p.idle} days without work` : '')));
-  card.style.display = 'block';
-  card.style.left = Math.min(e.clientX + 12, innerWidth - 270) + 'px';
-  card.style.top = Math.min(e.clientY + 14, innerHeight - 90) + 'px';
-  setTimeout(() => { if (!pinned) card.style.display = 'none'; }, 4000);
+  placeCard(e);
+  pinned = 'plant'; // moving the mouse leaves it there
+  clearTimeout(plantTimer);
+  plantTimer = setTimeout(() => { if (pinned === 'plant') hideCard(); }, 4000);
 }
 
 // ---------- Ambient sound (opt-in in the settings): rain, typing, purring, made on the fly ----------
@@ -3058,7 +3138,7 @@ function drawMonitor(m, t) {
 
   // title bar: project on the left, state on the right
   rect(C.navy, x + 3, y + 3, w - 6, 7);
-  text(C.white, a ? shortName(a.info.project || a.info.name, 6) : '', x + 5, y + 4);
+  text(C.white, a ? shortName(a.info.project, 6) || shortName(a.info.name, 6) : '', x + 5, y + 4);
   text(tone, label, x + w - 4 - label.length * 4 + 1, y + 4);
 
   const cx = x + 5, cy = y + 12;
@@ -3763,7 +3843,7 @@ function placeCard(e) {
 }
 
 function fillCard(a, more) {
-  const c = a.info;
+  const c = a.info, old = card.querySelector('button');
   card.replaceChildren(
     el('div', 'name', (c.name || 'Claude') + (c.project ? ' . ' + c.project : '')),
     ...c.title ? [el('div', '', c.title)] : [],
@@ -3776,8 +3856,10 @@ function fillCard(a, more) {
   if (!more) return;
   if (c.task) card.append(el('div', 'state', 'Now: ' + c.task));
   for (const r of c.recent || []) card.append(el('div', 'step', r));
-  if (c.resume) {
+  if (c.resume && old && old.dataset.command === c.resume) card.append(old); // it may just say COPIED
+  else if (c.resume) {
     const b = el('button', '', 'COPY THE COMMAND TO RESUME IT');
+    b.dataset.command = c.resume;
     b.onclick = async () => {
       try { await navigator.clipboard.writeText(c.resume); b.textContent = 'COPIED, PASTE IT IN A TERMINAL'; }
       catch (e) { b.textContent = 'COULD NOT COPY'; }
@@ -3786,8 +3868,25 @@ function fillCard(a, more) {
   }
 }
 
+// A pinned card follows its Claude, and goes when the Claude goes
+let cardShown = '';
+function refreshCard() {
+  if (!pinned || pinned === 'plant') return;
+  const a = agents.find(a => a.id === pinned);
+  if (!a || a.action === 'leave') return hideCard();
+  const now = JSON.stringify(a.info);
+  if (now === cardShown) return;
+  cardShown = now;
+  const button = card.contains(document.activeElement), at = card.scrollTop;
+  fillCard(a, true);
+  card.scrollTop = at;
+  if (button && card.querySelector('button')) card.querySelector('button').focus({ preventScroll: true });
+  card.style.top = Math.max(8, Math.min(parseFloat(card.style.top), innerHeight - card.offsetHeight - 8)) + 'px';
+}
+
 function pinCard(a, e) {
   hideCard();
+  card.replaceChildren();
   fillCard(a, true);
   pinned = a.id;
   card.classList.add('pinned');
@@ -3801,10 +3900,12 @@ canvas.addEventListener('pointermove', e => {
 });
 canvas.addEventListener('pointerleave', () => { if (!pinned) card.style.display = 'none'; });
 
+let bare = false; // the last tap hit nothing that does something, so a second one is for full screen
 canvas.addEventListener('pointerdown', e => {
   const [x, y] = scenePoint(e);
   const hit = (x0, y0, x1, y1) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
   world.tapped = true;
+  bare = false;
   soundOn();
   hideCard();
   const a = agentAt(x, y);
@@ -3825,11 +3926,14 @@ canvas.addEventListener('pointerdown', e => {
   else if (hit(PORTAL.x - PORTAL.rx, PORTAL.y - PORTAL.ry, PORTAL.x + PORTAL.rx, PORTAL.y + PORTAL.ry)) {
     if (world.portal.open > 0) world.portalFlare = 1; else world.portal.peek = 9; // asks the cat to open it
   }
+  else if (hit(270, 51, 308, 74)) { world.piParty = 0.6; openSettings(); } // the Pi runs the room: its settings
   else if (shown('tv') && hit(TV.x - 2, 0, TV.x + TV.w + 2, TV.y + TV.h + 4)) toggleTv();
   else if (shown('clock') && hit(138, 26, 188, 56)) { cfg.clock24 = !cfg.clock24; saveSettings(); }
   else if (shown('cup') && hit(CUP_X - 2, 110, CUP_X + 13, 128)) puffSteam(25, 12);
-  else if (hit(278, 52, 300, 62)) { world.piParty = 0.6; openSettings(); } // the Pi runs the room: its settings
-  else if (hit(19, 17, 113, 93)) launchMeteor(now);
+  else {
+    bare = true;
+    if (hit(19, 17, 113, 93)) launchMeteor(now);
+  }
 });
 
 // Fit the panel: widen the room up to 21:9; in tall panels the session list fills the space below
@@ -3844,15 +3948,15 @@ function resize() {
   canvas.style.height = Math.floor(H * s) + 'px';
   // full screen (F, F11 or the desktop shortcut) shows only the room, centred
   const full = !!document.fullscreenElement || (innerWidth >= screen.width && innerHeight >= screen.height);
-  const spare = full ? 0 : innerHeight - Math.floor(H * s);
+  spare = full ? 0 : innerHeight - Math.floor(H * s);
   listEl.style.display = spare > 80 ? 'block' : 'none';
-  listEl.style.height = spare + 'px'; // placeTv (below, by way of pixelShift) may take part of it
   document.body.style.justifyContent = spare > 80 ? 'flex-start' : 'center';
   pixelShift();
 }
 
 addEventListener('resize', resize);
-canvas.addEventListener('dblclick', toggleFull);
+canvas.addEventListener('dblclick', () => { if (bare) toggleFull(); });
+$('keys').addEventListener('click', openSettings);
 setInterval(pixelShift, 10e3);
 resize();
 bindSettings();

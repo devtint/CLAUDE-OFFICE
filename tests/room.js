@@ -38,9 +38,11 @@ const tests = {
        listEl.textContent + document.title);
     assert.match(await names(), /plan\.js/);
     assert.match(await names(), /Secret App: Secret plans/);
-    await p.evaluate(() => { cfg.private = true; });
+    await p.evaluate(() => { cfg.private = true; saveSettings(); });
     await p.waitForTimeout(2000);
     assert.doesNotMatch(await names(), /secret|plan\.js|resume s1/i);
+    await p.evaluate(() => { cfg.private = false; saveSettings(); });
+    await p.waitForTimeout(600);
   },
   async 'private mode hides the names from the first moment'(p) {
     const save = on => p.evaluate(on => fetch('/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ private: on }) }), on);
@@ -101,6 +103,101 @@ const tests = {
     assert.ok(box.x >= 0 && box.x + box.width <= size.width && box.y + box.height <= size.height);
     assert.match(await p.locator('#card').innerText(), /RESUME/);
   },
+  async 'windows follow each other, and save only what was changed in them'(p) {
+    const saved = () => p.evaluate(async () => (await fetch('/settings')).json());
+    await p.goto(URL + '?noweather');
+    await p.waitForTimeout(500);
+    const other = await p.context().browser().newPage();
+    await other.goto(URL + '?noweather');
+    await other.waitForTimeout(500);
+    await other.evaluate(() => { cfg.private = true; saveSettings(); cfg.view = 'forest'; saveSettings(); });
+    await p.evaluate(() => { cfg.clock24 = false; saveSettings(); }); // at the same moment
+    await p.waitForTimeout(2200);
+    let d = await saved();
+    assert.deepEqual([d.private, d.view, d.clock24], [true, 'forest', false]);
+    assert.deepEqual(await p.evaluate(() => [cfg.private, cfg.view]), [true, 'forest']);
+    assert.equal(await other.evaluate(() => cfg.clock24), false);
+    await other.close();
+    await p.route('**/settings', r => r.fulfill({ status: 500, body: '' })); // no answer at first
+    await p.reload();
+    await p.waitForTimeout(700);
+    assert.equal(await p.evaluate(() => cfg.private), true);
+    await p.keyboard.press('m');
+    await p.waitForTimeout(700);
+    await p.unroute('**/settings');
+    await p.waitForTimeout(2500);
+    d = await saved();
+    assert.deepEqual([d.private, d.view, d.sound], [true, 'forest', true]);
+    await p.evaluate(() => { Object.assign(cfg, DEFAULTS); saveSettings(); });
+    await p.waitForTimeout(700);
+  },
+  async 'who needs you always gets a place and one alert'(p) {
+    const one = (id, state, parent = '') => ({ id, state, parent, name: 'N' + id, project: 'P', word: state, step: '' });
+    let list = [...Array(8)].map((_, i) => one('h' + i, 'working', i > 1 ? 'h0' : ''));
+    await p.route('**/state', r => r.fulfill({ json: { claudes: list, ready: true } }));
+    await p.goto(URL + '?noweather');
+    await p.waitForTimeout(500);
+    await p.evaluate(() => { window.told = []; window.Notification = class { constructor(t) { told.push(t); } }; Notification.permission = 'granted'; cfg.alerts = true; });
+    await p.waitForTimeout(1000);
+    list = [...list, one('w', 'waiting')];
+    await p.waitForTimeout(3500);
+    assert.ok(await p.evaluate(() => agents.some(a => a.id === 'w')));
+    assert.deepEqual(await p.evaluate(() => told), ['Nw needs you']);
+  },
+  async 'a pinned card follows its Claude'(p) {
+    let list = [{ id: 'a', state: 'working', name: 'A', project: 'P', word: 'Working', step: 'one', resume: 'claude --resume a' }];
+    await p.route('**/state', r => r.fulfill({ json: { claudes: list, ready: true } }));
+    await p.addInitScript(() => Object.defineProperty(window, 'screen', { value: { width: 4000, height: 3000 } })); // not full screen
+    await p.setViewportSize({ width: 400, height: 900 });
+    await p.goto(URL + '?noweather');
+    await p.waitForFunction(() => agents.length);
+    await p.locator('.row').focus();
+    await p.keyboard.press('Enter');
+    assert.match(await p.locator('#card.pinned').innerText(), /one/);
+    await p.evaluate(() => { card.querySelector('button').textContent = 'COPIED'; });
+    list = [{ ...list[0], state: 'waiting', word: 'May need you', step: 'two' }];
+    await p.waitForTimeout(1800);
+    assert.match(await p.locator('#card').innerText(), /May need you[^]*two[^]*COPIED/);
+    assert.ok(await p.evaluate(() => document.activeElement.classList.contains('row')), 'the row keeps the focus');
+    list = [];
+    await p.waitForTimeout(1800);
+    assert.equal(await p.locator('#card').isVisible(), false);
+  },
+  async 'the list keeps its height while the screen plays'(p) {
+    await p.route('**youtube**', r => r.abort());
+    await p.addInitScript(() => Object.defineProperty(window, 'screen', { value: { width: 4000, height: 3000 } })); // not full screen
+    await p.setViewportSize({ width: 400, height: 900 });
+    await p.goto(URL + '?noweather');
+    await p.waitForTimeout(300);
+    const heights = await p.evaluate(() => { const h = () => listEl.offsetHeight, all = [h()]; toggleTv(); for (let i = 0; i < 4; i++) { pixelShift(); all.push(h()); } toggleTv(); return [...all, h()]; });
+    assert.deepEqual(heights.slice(1), [1, 1, 1, 1].map(() => heights[0] - 200).concat(heights[0]));
+  },
+  async 'the plant card stays, and the Raspberry Pi is easy to tap'(p) {
+    await p.setViewportSize({ width: 300, height: 700 });
+    await p.goto(URL + '?demo&noweather');
+    await p.waitForTimeout(500);
+    const at = (x, y) => p.evaluate(([x, y]) => { const r = canvas.getBoundingClientRect(), k = r.width / W; return [r.left + (x + offsetX()) * k, r.top + y * k]; }, [x, y]);
+    await p.evaluate(() => { showPlant({ clientX: 50, clientY: 50 }); });
+    await p.mouse.move(120, 60); await p.mouse.move(125, 62);
+    assert.ok(await p.locator('#card').isVisible());
+    for (const y of [52, 73]) {
+      await p.mouse.click(...await at(280, y));
+      assert.ok(await p.locator('#settings.open').isVisible(), 'y ' + y);
+      await p.keyboard.press('Escape');
+    }
+  },
+  async 'a stopped office says so'(p) {
+    await p.goto(URL + '?noweather');
+    await p.waitForTimeout(500);
+    await p.route('**/state', r => r.abort());
+    await p.waitForTimeout(5500);
+    assert.match(await p.locator('#stopped').innerText(), /STOPPED/);
+    assert.equal(await p.title(), 'Office stopped');
+    await p.unroute('**/state');
+    await p.waitForTimeout(1800);
+    assert.equal(await p.locator('#stopped').isVisible(), false);
+    assert.match(await p.title(), /Claude Office/);
+  },
   async 'the page alone is a demo'(p) {
     await p.goto('file://' + path.join(ROOT, 'workspace.html') + '?noweather');
     await p.waitForFunction(() => agents.length > 1);
@@ -119,6 +216,7 @@ const tests = {
     browser = await chromium.launch();
     for (const [name, test] of Object.entries(tests)) {
       const p = await browser.newPage({ viewport: { width: 900, height: 700 }, screen: { width: 4000, height: 3000 } });
+      p.setDefaultTimeout(10000);
       const errors = [];
       p.on('pageerror', e => errors.push(e.message));
       try { await test(p); assert.deepEqual(errors, []); console.log('ok    ' + name); }

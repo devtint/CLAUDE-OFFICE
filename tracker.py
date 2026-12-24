@@ -89,6 +89,10 @@ FAIL_WORDS = {
 MESSAGE_LINE = re.compile(rb'"type"\s*:\s*"(?:user|assistant)"')
 # the lines that name a session: the title Claude Code makes up, and the name you give it with /rename
 TITLE_LINE = re.compile(rb'"type"\s*:\s*"(?:ai|custom)-title"')
+# Lines Claude Code writes for itself, also when nothing happens: after a finished turn, or late (the summary
+# of the Stop hooks waits for the slowest one). They must not make a note from the office hook look old.
+OWN_LINES = ('ai-title', 'custom-title', 'last-prompt', 'data-flow-records', 'atis-latch', 'api-request-route',
+             'cost-state', 'tools-used')
 # commands worth noticing: tests (pass or fail), commits and pushes
 TEST_RE = re.compile(r'\b(pytest|py\.test|unittest|tox|nox|jest|vitest|mocha|rspec|phpunit|ctest|'
                      r'(npm|pnpm|yarn|bun)( run)? test|go test|cargo test|dotnet test|mvn test|gradle\w* test|'
@@ -344,12 +348,20 @@ def parse_ts(s):
 HOME_KEY = re.sub(r'[^A-Za-z0-9]', '-', HOME).lower()
 
 
-def project_name(folder):
+def project_name(folder, cwd=''):
+    """The project for the cards. The folder's name has lost what the path looked like (and every letter
+    that is not English), so the last part of cwd, the path itself, is used when it is that folder's."""
     low = folder.lower()
     if low == HOME_KEY:
         return 'Home'
     if 'scratch-workspaces' in low:  # a desktop app session started without a folder
         return 'No Folder'
+    if cwd and re.sub(r'[^A-Za-z0-9]', '-', cwd).lower() == low:
+        path = re.split(r'[\\/]\.claude[\\/]worktrees[\\/]', cwd)[0]  # a worktree belongs to its project
+        last = re.split(r'[\\/]', path.rstrip('\\/'))[-1]
+        name = ' '.join(re.sub(r'[-_]', ' ', last).split())
+        if name and name.isprintable():
+            return name.title() if name.isascii() else name
     if low.startswith(HOME_KEY + '-'):
         name = folder[len(HOME_KEY) + 1:]
     else:
@@ -427,6 +439,7 @@ class Session:
         self.helper_mtime = 0  # for a main session: when one of its helpers last wrote
         self.offset = 0
         self.mtime = 0
+        self.said = 0         # when something last happened in it: its mtime, but without OWN_LINES
         self.model = ''
         self.titles = {}      # what the session is called: 'custom-title' (from /rename) and 'ai-title'
         self.cwd = ''         # the folder the session was started in
@@ -486,11 +499,27 @@ class Session:
                 if end >= 0:
                     data, rest = rest + part[:end], part[end + 1:]
                     self.offset += len(data) + 1
+                    self.said = self.happened(data, st.st_mtime) or self.said
                     self.read(data)
                 else:
                     rest += part
                 if len(part) < CHUNK:
                     return
+
+    @staticmethod
+    def happened(data, mtime):
+        """When the last line that is not one of OWN_LINES was written, or 0 if there is none."""
+        for line in reversed(data.split(b'\n')):
+            try:
+                d = json.loads(line)
+            except (ValueError, RecursionError):
+                return mtime
+            if not isinstance(d, dict):
+                return mtime
+            if d.get('type') in OWN_LINES or d.get('subtype') == 'stop_hook_summary':
+                continue
+            return min(parse_ts(d.get('timestamp')) or mtime, mtime)
+        return 0
 
     def read(self, data):
         """Takes in whole lines of the transcript."""
@@ -522,6 +551,8 @@ class Session:
                 self.started = ts
             if not self.cwd and isinstance(d.get('cwd'), str):
                 self.cwd = d['cwd']
+                if not self.helper:
+                    self.project = project_name(os.path.basename(os.path.dirname(self.path)), self.cwd)
             content = msg.get('content')
             items = content if isinstance(content, list) else []
             if d['type'] == 'user':
@@ -672,25 +703,25 @@ class Session:
 
     def gone(self):
         """The SessionEnd hook said it ended, and nothing was written after that."""
-        return bool(self.ended) and self.ended >= self.mtime - 2
+        return bool(self.ended) and self.ended >= self.said - 2
 
     def failure(self):
         """'Hit the rate limit' while the latest turn stopped on an API error (the StopFailure hook)."""
         h = self.hook
-        if h and h.get('event') == 'StopFailure' and h.get('time', 0) >= self.mtime - 2:
+        if h and h.get('event') == 'StopFailure' and h.get('time', 0) >= self.said - 2:
             return FAIL_WORDS.get(h.get('type'), 'API error')
         return ''
 
     def compacting(self):
         """The PreCompact hook ran and PostCompact has not yet: the conversation is being summed up."""
         h = self.hook
-        return bool(h) and h.get('event') == 'PreCompact' and h.get('time', 0) >= self.mtime - 2 \
+        return bool(h) and h.get('event') == 'PreCompact' and h.get('time', 0) >= self.said - 2 \
             and time.time() - h.get('time', 0) < COMPACT_SECS
 
     def resting(self):
         """The Stop note, while nothing was written after it; it says what still runs (Claude Code lists it)."""
         h = self.hook
-        return h if h and h.get('event') == 'Stop' and h.get('time', 0) >= self.mtime - 2 else {}
+        return h if h and h.get('event') == 'Stop' and h.get('time', 0) >= self.said - 2 else {}
 
     def jobs(self):
         """How many background commands and helpers run: exact after a finished turn with the hooks,
@@ -721,7 +752,7 @@ class Session:
         d = self.last
         if self.helper and self.tool_id and self.tool_id in self.done_ids:
             return 'done', ''
-        if self.helper and self.stopped and self.stopped >= self.mtime - 2:  # the SubagentStop hook
+        if self.helper and self.stopped and self.stopped >= self.said - 2:  # the SubagentStop hook
             return 'done', ''
         if not d and self.woke and age < ACTIVE_SECS:  # just started, no message yet: awake, waiting for you
             return 'done', ''
@@ -731,7 +762,7 @@ class Session:
         h = self.hook
         if h and h.get('agent') and self.helper_mtime > h.get('time', 0) + 2:
             h = None  # a helper asked, and has gone on since
-        if h and h.get('time', 0) >= self.mtime - 2:
+        if h and h.get('time', 0) >= self.said - 2:
             event, kind = h.get('event'), str(h.get('type') or '')
             if self.compacting():
                 return 'thinking', ''
@@ -744,7 +775,7 @@ class Session:
                 return 'waiting', tools[-1].get('name', '') if tools else ''
             if event == 'StopFailure':  # rate limit, overloaded, signed out: it stopped and needs a look
                 return ('error' if age < ACTIVE_SECS else 'off'), ''
-            if event == 'SessionStart' and h.get('time', 0) >= self.mtime:  # nothing since: waiting for you
+            if event == 'SessionStart' and h.get('time', 0) >= self.said:  # nothing since: waiting for you
                 return 'done', ''
             if event in ('Stop', 'Interrupt') or (event == 'PostCompact' and kind == 'manual') or (event == 'Notification' and ('waiting for your input' in text or 'idle' in text)):
                 return ('background' if self.waiting_for() else 'done'), ''
@@ -956,7 +987,7 @@ class Tracker(threading.Thread):
                 continue
             if event == 'PostModelSwitch':
                 with self.lock:  # its Claude changes colour now, not at the next reply
-                    if at > s.switched and at >= s.mtime - 2 and note.get('model'):
+                    if at > s.switched and at >= s.said - 2 and note.get('model'):
                         s.model, s.switched, s.window = note['model'], at, 0
                 continue
             with self.lock:

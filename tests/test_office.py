@@ -193,6 +193,47 @@ class HookNotes(Base):
         self.assertFalse(self.session.gone())
 
 
+class Housekeeping(Base):
+    """Claude Code also writes lines when nothing happens. They must not make a hook note look old."""
+
+    def later(self, *lines):
+        """The note is 60 seconds old, the message before it older, and these lines come now."""
+        self.age_note(60)
+        with open(self.path, 'a', encoding='utf-8') as fh:
+            for d in lines:
+                fh.write(json.dumps(d) + '\n')
+
+    def test_notes_stay(self):
+        own = [{'type': t} for t in tracker.OWN_LINES] + [{'type': 'system', 'subtype': 'stop_hook_summary'}]
+        for event, fields, state in (
+                ('Stop', {'background_tasks': [{'description': 'npm test'}]}, 'background'),
+                ('StopFailure', {'error': 'rate_limit'}, 'error'),
+                ('Notification', {'notification_type': 'permission_prompt'}, 'waiting')):
+            self.setUp()
+            self.tool('Bash', {'command': 'npm test'}, age=70)
+            self.hook(event, **fields)
+            self.later(*own)
+            self.assertEqual(self.state(), state)  # the note, then the lines, read by an office that just started
+            self.later(*own)
+            self.assertEqual(self.state(), state)  # and by one that was running
+            self.tool('Read')
+            self.assertEqual(self.state(), 'working')
+
+    def test_other_lines_still_count(self):
+        for line in ({'type': 'something-new'}, {'type': 'call-started'}):
+            self.setUp()
+            self.tool('Bash', {'command': 'npm test'}, age=70)
+            self.hook('Notification', notification_type='permission_prompt')
+            self.later(line)
+            self.assertEqual(self.state(), 'working')
+
+    def test_an_ended_session_stays_away(self):
+        self.tool('Bash', age=70)
+        self.hook('SessionEnd', reason='other')
+        self.later({'type': 'last-prompt'}, {'type': 'cost-state'})
+        self.assertTrue(self.session.gone())
+
+
 class Background(Base):
     """A test, commit or push in the background counts when it reports back, not when it starts."""
 
@@ -553,6 +594,10 @@ class Server(Base):
         self.assertEqual((kept['tv'], kept['cat'], 'unknown' in kept), ('abcdefghijk', 'tuxedo', False))
         self.assertEqual(self.ask('/settings', b'{}', Content_Type='text/plain')[0], 404)
 
+    def test_state_brings_the_settings(self):
+        tracker.save_settings({'private': True})
+        self.assertIs(office.state(self.tracker)['settings']['private'], True)
+
     def test_new_until_something_is_saved(self):
         new = lambda: json.loads(self.ask('/settings')[1])['new']
         self.assertTrue(new())
@@ -671,6 +716,15 @@ class Page(unittest.TestCase):
 
 
 class Names(unittest.TestCase):
+    def test_projects(self):
+        for cwd, name in (('/srv/code/my-app', 'My App'), ('/srv/code/my_app/', 'My App'), ('C:\\work\\shop', 'Shop'),
+                          ('/srv/ရုံး', 'ရုံး'), ('/srv/งาน/ร้านค้า', 'ร้านค้า'),
+                          ('/srv/app/.claude/worktrees/fix-login', 'App'), (tracker.HOME, 'Home')):
+            folder = re.sub(r'[^A-Za-z0-9]', '-', cwd)
+            self.assertEqual(tracker.project_name(folder, cwd), name)
+        self.assertEqual(tracker.project_name('-srv-code-app', '/somewhere/else'), 'Srv Code App')
+        self.assertEqual(tracker.project_name('-', '/'), '-')
+
     def test_models(self):
         for model, name in {'claude-opus-5-6': 'Opus 5.6', 'claude-haiku-4-5-20251001': 'Haiku 4.5',
                             'us.anthropic.claude-opus-5-5': 'Opus 5.5', 'claude-sonnet-5-6[1m]': 'Sonnet 5.6',

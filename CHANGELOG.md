@@ -4,6 +4,20 @@ Newest first. To update, see "Update from an older version" in the [README](READ
 
 ## December 2026
 
+- **A Claude that needs you always gets a place in the room**, and one alert. With many helpers at work it could be
+  left out, without a sound.
+- **"Needs you", "Hit the rate limit" and "Waiting for background work" stay** until something really happens. A line
+  Claude Code writes for itself, or a slow hook of your own, could end them early.
+- **Two open windows no longer undo each other's settings.** A change in one shows in the other within seconds. This
+  also matters for hiding the project names.
+- Projects are named after their real folder: `my-app` is "My App", without the folders above it, and names in other
+  scripts (ရုံး, ร้านค้า) show in the list and on the cards. A worktree counts as its project.
+- A pinned card follows its Claude, and closes when it leaves.
+- When the office stops, the page says so instead of looking live.
+- The session list keeps its height while the wall screen plays in a narrow panel, the plant's card stays while the
+  mouse moves, the Raspberry Pi is easier to tap, and a double-click on the cat, the tank and other things you can tap
+  no longer turns on full screen.
+- The session list and the settings work with the Tab key.
 - **Cards and the session list show what each session is called:** the name you gave it with `/rename`, or the title
   Claude Code made up. Two sessions in one project are easy to tell apart now.
 - **Hide project names, files and steps** works from the first moment. The names could show for a second or two
