@@ -92,7 +92,8 @@ def state(tracker):
                 pet.log_error()
         today = day_numbers(tracker.sessions.values())
     return {'claudes': out, 'ready': tracker.ready, 'today': today, 'plant': plant(today),
-            'update': update_badge(), 'hooks': hooks_state(), 'plugin': install.is_plugin()}
+            'update': update_badge(), 'hooks': hooks_state(), 'plugin': install.is_plugin(),
+            'settings': pet.settings()}  # so every open window follows a change made in one of them
 
 
 _hooks = {'mtime': None, 'state': 'off'}
