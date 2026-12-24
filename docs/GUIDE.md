@@ -69,7 +69,7 @@ Everything the office does, and how. For the short version, see the [README](../
   room's city: rain, storms with lightning, fog and clouds.
 - **Settings:** tap the Raspberry Pi on the shelf (the one with the little gear) to change the time
   zone, weather city, the view out of the window and more. See [Settings](#settings).
-- Hover or tap a Claude for its card: model, project, state, current step, turn time and context
+- Hover or tap a Claude for its card: model, project, session name, state, current step, turn time and context
   tokens used. Tap a Claude to pin the card: it then also shows the last steps and copies the command that
   resumes the session in a terminal. In a tall side panel the sessions are also listed under the room.
 - Tap things: the cat purrs, the tank gets fed, the cup steams, the window gets a shooting star, the

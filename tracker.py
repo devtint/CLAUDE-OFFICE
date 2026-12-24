@@ -87,6 +87,8 @@ FAIL_WORDS = {
 }
 # a transcript line worth parsing: a user or assistant message, compact or spaced JSON
 MESSAGE_LINE = re.compile(rb'"type"\s*:\s*"(?:user|assistant)"')
+# the lines that name a session: the title Claude Code makes up, and the name you give it with /rename
+TITLE_LINE = re.compile(rb'"type"\s*:\s*"(?:ai|custom)-title"')
 # commands worth noticing: tests (pass or fail), commits and pushes
 TEST_RE = re.compile(r'\b(pytest|py\.test|unittest|tox|nox|jest|vitest|mocha|rspec|phpunit|ctest|'
                      r'(npm|pnpm|yarn|bun)( run)? test|go test|cargo test|dotnet test|mvn test|gradle\w* test|'
@@ -426,6 +428,7 @@ class Session:
         self.offset = 0
         self.mtime = 0
         self.model = ''
+        self.titles = {}      # what the session is called: 'custom-title' (from /rename) and 'ai-title'
         self.cwd = ''         # the folder the session was started in
         self.last = None
         self.started = 0
@@ -463,9 +466,12 @@ class Session:
             return
         self.mtime = max(st.st_mtime, self.woke)  # a resumed session counts as fresh
         if st.st_size < self.offset:  # the file was rewritten: read it again
-            woke = self.woke
+            woke, done_ids = self.woke, self.done_ids
             self.__init__(self.path, self.parent)
             self.woke = woke
+            if not self.parent:  # the helpers hold the same set
+                done_ids.clear()
+                self.done_ids = done_ids
             self.mtime = max(st.st_mtime, woke)
             if self.parent:
                 read_meta(self)
@@ -495,11 +501,15 @@ class Session:
                     if status != b'running':
                         self.done_ids.add(tid.decode())
                         self.background = [b for b in self.background if b[1] != tid.decode()]
+                        if tid.decode() in self.pending:  # a test, commit or push that ran in the background
+                            self.settle(tid.decode(), status, line)
             if b'compact_boundary' in line:  # the conversation was compacted
                 try:
                     self.compact_time = parse_ts(json.loads(line).get('timestamp')) or time.time()
                 except (ValueError, AttributeError):
                     pass
+            if TITLE_LINE.search(line):
+                self.read_title(line)
             if not MESSAGE_LINE.search(line):
                 continue
             d = message(line)
@@ -519,7 +529,8 @@ class Session:
                     if x.get('type') == 'tool_result' and 'Async agent launched' not in str(x.get('content'))[:300]:
                         self.done_ids.add(x.get('tool_use_id'))
                     if x.get('type') == 'tool_result':
-                        self.result(x, ts)
+                        more = d.get('toolUseResult')
+                        self.result(x, ts, isinstance(more, dict) and bool(more.get('backgroundTaskId')))
                 if any(x.get('type') == 'tool_result' for x in items):
                     self.errors += sum(1 for x in items if x.get('type') == 'tool_result' and x.get('is_error'))
                 else:
@@ -555,6 +566,20 @@ class Session:
                     self.agents.append((ts, inp.get('description') or '', inp.get('subagent_type') or '', x.get('id') or ''))
                 self.recent.append((ts,) + describe(name, inp))
 
+    def read_title(self, line):
+        try:
+            d = json.loads(line)
+        except (ValueError, RecursionError):
+            return
+        kind = d.get('type') if isinstance(d, dict) else ''
+        key = {'custom-title': 'customTitle', 'ai-title': 'aiTitle'}.get(kind if isinstance(kind, str) else '')
+        if key and isinstance(d.get(key), str):
+            self.titles[kind] = ' '.join(d[key].split())[:80]
+
+    def title(self):
+        """The session's name: yours if you gave it one, else the title Claude Code made up, else ''."""
+        return '' if self.helper else self.titles.get('custom-title') or self.titles.get('ai-title') or ''
+
     def notice(self, name, inp, tid, ts):
         """Remembers what the office shows: the task list, edits, tests, commits, background jobs."""
         if name == 'TodoWrite' and isinstance(inp.get('todos'), list):
@@ -589,8 +614,9 @@ class Session:
             if inp.get('run_in_background'):
                 self.background.append((ts, tid))
 
-    def result(self, x, ts):
-        """A tool result: counts error streaks and finishes tests, commits and pushes."""
+    def result(self, x, ts, moved=False):
+        """A tool result: counts error streaks and finishes tests, commits and pushes. A command in the
+        background (moved: put there while it ran) has only started, and reports back later."""
         err = bool(x.get('is_error'))
         self.streak = self.streak + 1 if err else 0
         task = self.new_tasks.pop(x.get('tool_use_id'), None)
@@ -602,7 +628,23 @@ class Session:
                 if any(t['id'] == number.group(1) for t in self.todos):  # numbering began again: a new list
                     self.todos = [t for t in self.todos if not t['id']]
                 task['id'] = number.group(1)
-        for kind in outcomes(self.pending.pop(x.get('tool_use_id'), []), err):
+        tid = x.get('tool_use_id')
+        if err or not (moved or any(b[1] == tid for b in self.background)):
+            self.finish(tid, err, ts)
+
+    def settle(self, tid, status, line):
+        """A background command reported back: 'completed', 'failed', or stopped, which says nothing."""
+        try:
+            ts = parse_ts(json.loads(line).get('timestamp'))
+        except (ValueError, AttributeError, RecursionError):
+            ts = 0
+        if status in (b'completed', b'failed'):
+            self.finish(tid, status == b'failed', ts or self.mtime)
+        else:
+            self.pending.pop(tid, None)
+
+    def finish(self, tid, err, ts):
+        for kind in outcomes(self.pending.pop(tid, []), err):
             if kind in ('pass', 'fail'):
                 self.test, self.test_time = kind, ts
             self.events.append((ts, kind))
@@ -819,7 +861,8 @@ class Tracker(threading.Thread):
             recent = [path for path, mtime in files if now - mtime <= DAY]
             self.listing[folder] = (stamp, recent)
             loose = {}  # older Claude Code keeps helper transcripts (agent-*.jsonl) beside the sessions
-            for path in recent:
+            # those first, so they are known when their session's turn comes
+            for path in sorted(recent, key=lambda p: not os.path.basename(p).startswith('agent-')):
                 try:
                     fresh.add(path)
                     if os.path.basename(path).startswith('agent-'):
@@ -857,8 +900,10 @@ class Tracker(threading.Thread):
                         s.done_at = getattr(s, 'done_at', 0) or (now if now - s.mtime < 60 else 1)
                         if now - s.done_at < 15:
                             helpers.append(s)
-                    elif now - s.mtime < 300:
-                        helpers.append(s)
+                    else:
+                        s.done_at = 0  # it works, maybe again
+                        if now - s.mtime < 300:
+                            helpers.append(s)
             helpers.sort(key=lambda s: s.started)
             self.snapshot = (active + helpers[:MAX_HELPERS], mains[0] if mains else None)
 

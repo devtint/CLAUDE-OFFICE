@@ -193,6 +193,86 @@ class HookNotes(Base):
         self.assertFalse(self.session.gone())
 
 
+class Background(Base):
+    """A test, commit or push in the background counts when it reports back, not when it starts."""
+
+    def report(self, status, tid='t'):
+        with open(self.path, 'a', encoding='utf-8') as fh:
+            fh.write(json.dumps({'type': 'queue-operation', 'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+                                 'content': f'<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>{tid}</tool-use-id>\n'
+                                            f'<status>{status}</status>\n</task-notification>'}) + '\n')
+
+    def kinds(self):
+        return [k for _, k in self.session.events]
+
+    def test_background_test(self):
+        for status, kinds in (('completed', ['pass']), ('failed', ['fail']), ('killed', [])):
+            self.setUp()
+            self.tool('Bash', {'command': 'npm test', 'run_in_background': True})
+            self.result('Command running in background with ID: b1')
+            self.assertEqual((self.kinds(), self.session.jobs()), ([], 1))
+            self.report(status)
+            self.report(status)  # it can be written twice
+            self.assertEqual((self.kinds(), self.session.jobs()), (kinds, 0))
+
+    def test_moved_to_the_background(self):
+        self.tool('Bash', {'command': 'git push'})
+        with open(self.path, 'a', encoding='utf-8') as fh:
+            fh.write(json.dumps({'type': 'user', 'toolUseResult': {'backgroundTaskId': 'b1'}, 'message': {'content': [
+                {'type': 'tool_result', 'tool_use_id': 't', 'content': 'moved'}]}}) + '\n')
+        self.assertEqual(self.kinds(), [])
+        self.report('completed')
+        self.assertEqual(self.kinds(), ['push'])
+
+    def test_could_not_start(self):
+        self.tool('Bash', {'command': 'npm test', 'run_in_background': True})
+        self.result('no such shell', error=True)
+        self.assertEqual(self.kinds(), ['fail'])
+
+
+class Titles(Base):
+    def title(self, **line):
+        with open(self.path, 'a', encoding='utf-8') as fh:
+            fh.write(json.dumps(line) + '\n')
+        return self.session.title()
+
+    def test_titles(self):
+        self.tool('Read')
+        self.assertEqual(self.session.title(), '')
+        self.assertEqual(self.title(type='ai-title', aiTitle='Fix the\nlogin page'), 'Fix the login page')
+        self.assertEqual(self.title(type='custom-title', customTitle='login'), 'login')
+        self.assertEqual(self.title(type='ai-title', aiTitle='Something else'), 'login')
+        for odd in (5, None, ['x']):
+            self.assertEqual(self.title(type='custom-title', customTitle=odd), 'login')
+        self.assertEqual(office.state(self.tracker)['claudes'][0]['title'], 'login')
+
+
+class Helpers(Base):
+    def test_loose_helpers_in_any_order(self):
+        """Older versions keep them beside the sessions, and a folder can be listed in any order."""
+        self.tool('Agent', {'description': 'x'})
+        session = self.path
+        self.path = os.path.join(os.path.dirname(session), 'agent-9.jsonl')
+        with open(self.path, 'w', encoding='utf-8') as fh:
+            fh.write(json.dumps({'type': 'user', 'sessionId': 's1', 'message': {'content': 'go'}}) + '\n')
+        scandir = os.scandir
+        for reverse in (False, True):
+            t = tracker.Tracker()
+            with mock.patch.object(tracker.os, 'scandir', lambda p: sorted(scandir(p), key=lambda f: f.name, reverse=reverse)):
+                t.scan()
+            self.assertEqual([s.helper for s in t.snapshot[0]], [False, True])
+
+    def test_rewritten_transcript_keeps_the_shared_set(self):
+        self.tool('Agent', {'description': 'x'})
+        self.result('done')
+        s = self.session
+        helper = tracker.Session('agent-1.jsonl', s)
+        with open(self.path, 'w', encoding='utf-8'):
+            pass
+        self.assertEqual(self.session.done_ids, set())
+        self.assertIs(helper.done_ids, s.done_ids)
+
+
 class Tasks(Base):
     def create(self, n):
         self.tool('TaskCreate', {'subject': f'task {n}'}, f'c{n}')

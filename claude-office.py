@@ -47,6 +47,7 @@ def claude(s, now, newest):
         'parent': s.parent.path if s.parent else '',
         'name': s.name(),
         'project': s.project,
+        'title': s.title(),
         'colour': colour,
         'state': st,
         'word': 'Stopped' if fail else 'Compacting' if s.compacting() else pet.STATE_WORDS.get(st, st),
